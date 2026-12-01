@@ -61,6 +61,7 @@ if(typeof window!=="undefined"){
     })().catch(e=>{loading=null;throw e;});
     return loading;
   }
+  window.smartAssistSmokeMode=()=>window.__smartAssistSmoke===true;
   window.smartAssistEnable=()=>{
     if(enabled)return;
     enabled=true;const g=++generation;

@@ -104,6 +104,8 @@ func _ready() -> void:
 	_build_world()
 	if OS.has_feature("web"):
 		web = JavaScriptBridge.get_interface("window")
+		if web != null and bool(web.smartAssistSmokeMode()):
+			_start_ai()
 	else:
 		status.text = "Native preview: movement only. Use the Web export for AI."
 
