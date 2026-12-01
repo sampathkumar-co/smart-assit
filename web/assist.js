@@ -15,11 +15,13 @@ function direction(box) {
 function decode(data,dims,meta,threshold=.35) {
   if(dims.length!==3 || dims[0]!==1 || (dims[1]!==84 && dims[2]!==84)) throw Error("Unexpected YOLOv8 output shape: "+dims);
   const transposed=dims[1]!==84, n=transposed?dims[1]:dims[2];
+  if(!Number.isInteger(n)||n<0||data.length!==84*n)throw Error("Invalid YOLOv8 output length");
+  if(![meta.width,meta.height,meta.scale].every(v=>Number.isFinite(v)&&v>0)||![meta.padX,meta.padY].every(Number.isFinite))throw Error("Invalid image metadata");
   const at=(c,i)=>data[transposed?i*84+c:c*n+i];
   const candidates=[];
   for(let i=0;i<n;i++){
     let score=threshold, cls=-1;
-    for(let c=0;c<80;c++){const p=at(c+4,i); if(p>score){score=p;cls=c;}}
+    for(let c=0;c<80;c++){const p=at(c+4,i); if(Number.isFinite(p)&&p<=1&&p>score){score=p;cls=c;}}
     if(cls<0)continue;
     const x=at(0,i),y=at(1,i),w=at(2,i),h=at(3,i);
     const box=[clamp((x-w/2-meta.padX)/meta.scale/meta.width,0,1),clamp((y-h/2-meta.padY)/meta.scale/meta.height,0,1),clamp((x+w/2-meta.padX)/meta.scale/meta.width,0,1),clamp((y+h/2-meta.padY)/meta.scale/meta.height,0,1)];
@@ -63,12 +65,12 @@ if(typeof window!=="undefined"){
   }
   window.smartAssistSmokeMode=()=>window.__smartAssistSmoke===true;
   window.smartAssistEnable=()=>{
-    if(enabled)return;
+    if(enabled&&!state.error)return;
     enabled=true;const g=++generation;
     Object.assign(state,{ready:false,error:false,status:"Loading YOLOv8-N...",detections:[]});
     say("Smart Assit starting. Experimental assistance only.",true);
     load().then(()=>{if(g===generation&&enabled)Object.assign(state,{ready:true,status:"AI ready · awaiting RGB frame"});})
-      .catch(e=>{if(g===generation)Object.assign(state,{ready:false,error:true,status:"Model load failed: "+e.message});});
+      .catch(e=>{if(g===generation){Object.assign(state,{ready:false,error:true,status:"Model load failed: "+e.message});say("AI unavailable.",true);enabled=false;}});
   };
   window.smartAssistDisable=()=>{
     enabled=false;++generation;
@@ -109,7 +111,7 @@ if(typeof window!=="undefined"){
         say(announce(d));
       }
     }catch(e){
-      if(g===generation){Object.assign(state,{ready:false,error:true,status:"Inference failed: "+e.message,detections:[]});say("AI unavailable.",true);}
+      if(g===generation){Object.assign(state,{ready:false,error:true,status:"Inference failed: "+e.message,detections:[]});say("AI unavailable.",true);enabled=false;}
     }finally{state.busy=false;}
   };
 }
