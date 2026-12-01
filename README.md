@@ -32,6 +32,7 @@ In one terminal run `python -m http.server 8765 --bind 127.0.0.1 --directory bui
 
 ## Delivery
 
+- See the rigged student implementation and real browser captures. [Rigged student](docs/RIGGED_STUDENT.md)
 - See the updated Godot visuals and measured browser cost. [Visual upgrade](docs/VISUAL_UPGRADE.md)
 - View the architecture and asset provenance. [Architecture](docs/ARCHITECTURE.md)
 - Review the milestone checklist, verified behavior, and evidence. [Milestone report](docs/MILESTONE.md)

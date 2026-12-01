@@ -5,6 +5,7 @@ const WALL := Color("#e5ddce")
 const TRIM := Color("#344c54")
 const WOOD := Color("#956446")
 const DARK := Color("#26343a")
+const STUDENT = preload("res://assets/student/student.glb")
 const FLOOR_TEXTURE = preload("res://assets/campus/floor.jpg")
 const OAK_TEXTURE = preload("res://assets/campus/oak.jpg")
 const COURTYARD_TEXTURE = preload("res://assets/campus/courtyard.jpg")
@@ -12,9 +13,7 @@ const OAK_FINISH := Color("#f4e4cf")
 var contact_texture: ImageTexture
 var materials: Dictionary = {}
 var walker: AnimatableBody3D
-var legs: Array[Node3D] = []
-var shins: Array[Node3D] = []
-var arms: Array[Node3D] = []
+var student_animation: AnimationPlayer
 var walk_time := 0.0
 
 func _ready() -> void:
@@ -67,8 +66,8 @@ func _ready() -> void:
 	signboard(self, Vector3(0,2.13,-14.86), "NORTH WING   /   LEVEL 01", DARK, .004)
 	furniture()
 	batch_static_meshes()
-	pedestrian(Vector3(.72,0,-1.15), Color("#315c86"), Color("#ad7659"), true)
-	pedestrian(Vector3(-1.17,0,-8.7), Color("#a25742"), Color("#7b4b39"), false)
+	add_student()
+	pedestrian(Vector3(-1.17,0,-8.7), Color("#a25742"), Color("#7b4b39"))
 
 func batch_static_meshes() -> void:
 	var batches: Dictionary = {}
@@ -281,12 +280,27 @@ func contact_shadow(parent: Node3D, size: Vector2) -> void:
 	shadow.size = size
 	mesh_at(parent, shadow, Vector3(0,.022,0), Color(.18,.14,.10,.46), true, contact_texture)
 
-func pedestrian(pos: Vector3, shirt: Color, skin: Color, moves: bool) -> void:
-	var body := AnimatableBody3D.new()
-	body.sync_to_physics = false
+func add_student() -> void:
+	walker = AnimatableBody3D.new()
+	walker.sync_to_physics = false
+	add_child(walker)
+	walker.position = Vector3(.53,0,-.50)
+	var bounds := CapsuleShape3D.new()
+	bounds.radius = .24
+	bounds.height = 1.75
+	collider(walker, Vector3(0,.88,0), bounds)
+	contact_shadow(walker, Vector2(.72,.83))
+	var student := STUDENT.instantiate() as Node3D
+	walker.add_child(student)
+	student_animation = student.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	student_animation.get_animation("Walk").loop_mode = Animation.LOOP_LINEAR
+	student_animation.play("Walk")
+
+func pedestrian(pos: Vector3, shirt: Color, skin: Color) -> void:
+	var body := StaticBody3D.new()
 	add_child(body)
 	body.position = pos
-	body.rotation.y = -.12 if moves else .65
+	body.rotation.y = .65
 	var bounds := CapsuleShape3D.new()
 	bounds.radius = .24
 	bounds.height = 1.75
@@ -325,20 +339,11 @@ func pedestrian(pos: Vector3, shirt: Color, skin: Color, moves: bool) -> void:
 		rounded(arm, Vector3(0,-.105,0), Vector3(.151,.29,.158), shirt)
 		rounded(arm, Vector3(0,-.33,.019), Vector3(.106,.29,.114), shirt.darkened(.06))
 		rounded(arm, Vector3(0,-.485,.035), Vector3(.091,.114,.097), skin)
-		if moves:
-			legs.append(leg)
-			shins.append(shin)
-			arms.append(arm)
-	if moves:
-		walker = body
-
 func _physics_process(delta: float) -> void:
 	walk_time += delta
-	walker.position.x = .73 + sin(walk_time*.67)*.43
-	walker.position.z = -.95 + sin(walk_time*.52)*.29
-	walker.rotation.y = cos(walk_time*.85)*.42
-	for side in range(legs.size()):
-		var swing := sin(walk_time * 4.9 + side * PI)
-		legs[side].rotation.x = swing * .24
-		shins[side].rotation.x = maxf(0, swing) * .36
-		arms[side].rotation.x = -swing * .22
+	var phase := walk_time * .68
+	walker.position.x = 1.03 - cos(phase) * .50
+	walker.position.z = -.50 + sin(phase) * .92
+	var tangent := Vector2(sin(phase) * .50, cos(phase) * .92)
+	walker.rotation.y = atan2(tangent.x, tangent.y)
+	student_animation.speed_scale = .74 + .28 * tangent.length()
