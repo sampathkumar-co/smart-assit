@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '22'
       - name: Test decoder and alert policy
-        run: node --test tests/decoder.test.cjs
+        run: node --test tests/decoder.test.cjs tests/bridge.test.cjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
