@@ -67,10 +67,19 @@ jobs:
           npm run build:web
       - name: Verify real detector against known photo
         run: python scripts/check_model.py
-      - name: Verify Godot Web camera to real inference
+      - name: Prepare Chromium
+        shell: bash
         run: |
-          npx --no-install playwright install --with-deps chromium
-          python -m http.server 8765 --bind 127.0.0.1 --directory build >/tmp/web.log 2>&1 &
+          if browser=$(command -v google-chrome || command -v chromium); then
+            "$browser" --version
+            printf 'CHROMIUM_BIN=%s\n' "$browser" >> "$GITHUB_ENV"
+          else
+            node node_modules/playwright/cli.js install --with-deps chromium
+          fi
+      - name: Verify Godot Web camera to real inference
+        shell: bash
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 --directory build >evidence/web.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8765/index.html -o /dev/null
