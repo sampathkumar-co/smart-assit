@@ -1,0 +1,500 @@
+{
+  "browser": "156.0.8078.79",
+  "alignment": {
+    "ai": {
+      "status": "AI running",
+      "ready": true,
+      "busy": true,
+      "error": false,
+      "seq": 3,
+      "detections": [
+        {
+          "box": [
+            0.5366822481155396,
+            0.46148334079318576,
+            0.603149676322937,
+            0.7656583150227865
+          ],
+          "score": 0.7810840010643005,
+          "cls": 0,
+          "label": "person",
+          "direction": "ahead"
+        },
+        {
+          "box": [
+            0.25811614990234377,
+            0.6298686133490669,
+            0.37624597549438477,
+            0.9379194047715929
+          ],
+          "score": 0.7236080169677734,
+          "cls": 13,
+          "label": "bench",
+          "direction": "left"
+        },
+        {
+          "box": [
+            0.44865782260894777,
+            0.4797979990641276,
+            0.47155930995941164,
+            0.605689197116428
+          ],
+          "score": 0.6279572248458862,
+          "cls": 0,
+          "label": "person",
+          "direction": "ahead"
+        }
+      ],
+      "frames": 3,
+      "latencyMs": 335,
+      "voiceEnabled": true,
+      "voiceAvailable": true,
+      "voiceStatus": "Speech output unavailable"
+    },
+    "sim": {
+      "collisions": 0,
+      "first_contact": [],
+      "inspect_control": [
+        807,
+        587,
+        254,
+        31
+      ],
+      "inspecting": true,
+      "overlay": [
+        {
+          "box": [
+            0.53668224811554,
+            0.461483340793186,
+            0.603149676322937,
+            0.765658315022786
+          ],
+          "cls": 0,
+          "direction": "ahead",
+          "label": "person",
+          "score": 0.781084001064301
+        },
+        {
+          "box": [
+            0.258116149902344,
+            0.629868613349067,
+            0.376245975494385,
+            0.937919404771593
+          ],
+          "cls": 13,
+          "direction": "left",
+          "label": "bench",
+          "score": 0.723608016967773
+        },
+        {
+          "box": [
+            0.448657822608948,
+            0.479797999064128,
+            0.471559309959412,
+            0.605689197116428
+          ],
+          "cls": 0,
+          "direction": "ahead",
+          "label": "person",
+          "score": 0.627957224845886
+        }
+      ],
+      "overlay_seq": 3,
+      "period": 1,
+      "pose": [
+        0,
+        0.0149999996647239,
+        4,
+        0,
+        0
+      ],
+      "speed": 2.2,
+      "velocity_x": 0,
+      "viewport": [
+        24,
+        150.125,
+        748,
+        420.75
+      ],
+      "walker": [
+        0.384216368198395,
+        -0.95630431175232
+      ]
+    }
+  },
+  "angled": {
+    "ai": {
+      "status": "AI running",
+      "ready": true,
+      "busy": false,
+      "error": false,
+      "seq": 15,
+      "detections": [
+        {
+          "box": [
+            0.8833590507507324,
+            0.44219546847873265,
+            0.9900250434875488,
+            0.8518552992078993
+          ],
+          "score": 0.8615868091583252,
+          "cls": 0,
+          "label": "person",
+          "direction": "right"
+        },
+        {
+          "box": [
+            0.5268586635589599,
+            0.6236406538221572,
+            0.6304882526397705,
+            0.9067321353488498
+          ],
+          "score": 0.44903564453125,
+          "cls": 13,
+          "label": "bench",
+          "direction": "ahead"
+        },
+        {
+          "box": [
+            0.5282739639282227,
+            0.6264002905951606,
+            0.6296289443969727,
+            0.9013527340359158
+          ],
+          "score": 0.4274928867816925,
+          "cls": 56,
+          "label": "chair",
+          "direction": "ahead"
+        },
+        {
+          "box": [
+            0.7106343746185303,
+            0.4747374216715495,
+            0.7381201267242432,
+            0.6145776960584852
+          ],
+          "score": 0.3969055414199829,
+          "cls": 0,
+          "label": "person",
+          "direction": "right"
+        }
+      ],
+      "frames": 15,
+      "latencyMs": 232,
+      "voiceEnabled": false,
+      "voiceAvailable": true,
+      "voiceStatus": "Off"
+    },
+    "sim": {
+      "collisions": 0,
+      "first_contact": [],
+      "inspect_control": [
+        815,
+        587,
+        246,
+        31
+      ],
+      "inspecting": false,
+      "overlay": [
+        {
+          "box": [
+            0.88930778503418,
+            0.436402426825629,
+            0.993536376953125,
+            0.870865164862739
+          ],
+          "cls": 0,
+          "direction": "right",
+          "label": "person",
+          "score": 0.85753345489502
+        },
+        {
+          "box": [
+            0.52676944732666,
+            0.623809899224175,
+            0.630429744720459,
+            0.906639014350043
+          ],
+          "cls": 13,
+          "direction": "ahead",
+          "label": "bench",
+          "score": 0.438874453306198
+        },
+        {
+          "box": [
+            0.528263783454895,
+            0.626450220743815,
+            0.629570841789246,
+            0.901310263739692
+          ],
+          "cls": 56,
+          "direction": "ahead",
+          "label": "chair",
+          "score": 0.437968820333481
+        },
+        {
+          "box": [
+            0.710568642616272,
+            0.474977917141385,
+            0.7379718542099,
+            0.61536496480306
+          ],
+          "cls": 0,
+          "direction": "right",
+          "label": "person",
+          "score": 0.392887324094772
+        }
+      ],
+      "overlay_seq": 14,
+      "period": 1.5,
+      "pose": [
+        0,
+        0.0149999996647239,
+        4,
+        0.559999942779541,
+        0
+      ],
+      "speed": 3.1,
+      "velocity_x": 0,
+      "viewport": [
+        27.7777709960938,
+        150,
+        748.444458007812,
+        421
+      ],
+      "walker": [
+        1.0538010597229,
+        -1.13638734817505
+      ]
+    }
+  },
+  "browserErrors": [],
+  "movement": {
+    "forward": [
+      0,
+      0.0149999996647239,
+      3.20333409309387,
+      0,
+      0
+    ],
+    "backward": [
+      0,
+      0.0149999996647239,
+      4.77333736419678,
+      0,
+      0
+    ],
+    "right": [
+      1.08666694164276,
+      0.0149999996647239,
+      4,
+      0,
+      0
+    ],
+    "left": [
+      -1.12333345413208,
+      0.0149999996647239,
+      4,
+      0,
+      0
+    ],
+    "rotation": [
+      -1.17333340644836,
+      0.0149999996647239,
+      4,
+      0.533333301544189,
+      0.266666666666667
+    ],
+    "reset": [
+      0,
+      0.0149999996647239,
+      4,
+      0,
+      0
+    ],
+    "wall": {
+      "collisions": 1,
+      "first_contact": [
+        3.23998522758484,
+        4,
+        -1,
+        0
+      ],
+      "inspect_control": [
+        807,
+        541,
+        254,
+        31
+      ],
+      "inspecting": false,
+      "overlay": [],
+      "overlay_seq": 13,
+      "period": 1,
+      "pose": [
+        3.23998522758484,
+        0.0149999996647239,
+        4,
+        0,
+        0
+      ],
+      "speed": 2.2,
+      "velocity_x": 2.19999980926514,
+      "viewport": [
+        30,
+        150,
+        736,
+        414
+      ],
+      "walker": [
+        0.896841049194336,
+        -1.13333380222321
+      ]
+    },
+    "furniture": {
+      "collisions": 1,
+      "first_contact": [
+        -1.24666678905487,
+        1.36809492111206,
+        -0.2084599584341,
+        0.978030860424042
+      ],
+      "inspect_control": [
+        807,
+        541,
+        254,
+        31
+      ],
+      "inspecting": false,
+      "overlay": [],
+      "overlay_seq": 13,
+      "period": 1,
+      "pose": [
+        -1.24666678905487,
+        0.0149999996647239,
+        1.36809492111206,
+        0,
+        0
+      ],
+      "speed": 2.2,
+      "velocity_x": 0,
+      "viewport": [
+        30,
+        150,
+        736,
+        414
+      ],
+      "walker": [
+        0.300579160451889,
+        -0.72569400072098
+      ]
+    }
+  },
+  "performance": {
+    "latencyMs": [
+      308,
+      292,
+      280,
+      301,
+      269,
+      348,
+      173,
+      275
+    ],
+    "renderCallbackHz": 10.612331529237323,
+    "elapsedMs": 8480.69999999972,
+    "wallElapsedMs": 8481,
+    "logicalCores": 5,
+    "agents": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+  },
+  "settings": {
+    "speed": 3.1,
+    "interval": 1.6
+  },
+  "speech": {
+    "requests": [
+      "Smart Assit starting. Experimental assistance only.",
+      "person detected ahead.",
+      "person detected ahead.",
+      "person detected ahead."
+    ],
+    "events": [
+      {
+        "event": "error",
+        "text": "Smart Assit starting. Experimental assistance only.",
+        "error": "synthesis-failed"
+      },
+      {
+        "event": "error",
+        "text": "person detected ahead.",
+        "error": "synthesis-failed"
+      },
+      {
+        "event": "error",
+        "text": "person detected ahead.",
+        "error": "synthesis-failed"
+      },
+      {
+        "event": "error",
+        "text": "person detected ahead.",
+        "error": "synthesis-failed"
+      }
+    ],
+    "voices": 0
+  },
+  "recovery": {
+    "failed": "Model load failed: Failed to fetch",
+    "recovered": {
+      "status": "AI running",
+      "ready": true,
+      "busy": false,
+      "error": false,
+      "seq": 1,
+      "detections": [
+        {
+          "box": [
+            0.5783712148666382,
+            0.45965152316623265,
+            0.6472307443618774,
+            0.776165262858073
+          ],
+          "score": 0.787866473197937,
+          "cls": 0,
+          "label": "person",
+          "direction": "ahead"
+        },
+        {
+          "box": [
+            0.25804213285446165,
+            0.6292833116319444,
+            0.37620154619216917,
+            0.9379533555772569
+          ],
+          "score": 0.723302960395813,
+          "cls": 13,
+          "label": "bench",
+          "direction": "left"
+        },
+        {
+          "box": [
+            0.4477215766906738,
+            0.4813013712565104,
+            0.46981182098388674,
+            0.6022757636176215
+          ],
+          "score": 0.5913264155387878,
+          "cls": 0,
+          "label": "person",
+          "direction": "ahead"
+        }
+      ],
+      "frames": 1,
+      "latencyMs": 744,
+      "voiceEnabled": true,
+      "voiceAvailable": true,
+      "voiceStatus": "Speech output unavailable"
+    },
+    "browserErrors": [
+      "Failed to load resource: net::ERR_FAILED"
+    ]
+  }
+}

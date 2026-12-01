@@ -2,8 +2,8 @@ extends Control
 
 const Overlay = preload("res://overlay.gd")
 const Campus = preload("res://campus.gd")
-const WIDTH := 640
-const HEIGHT := 360
+const VIEW_SIZE := Vector2i(896, 504)
+const BRIDGE_SIZE := Vector2i(640, 360)
 const SPAWN := Vector3(0, .015, 4)
 const INK := Color("#e6edf2")
 const MUTED := Color("#a7bbc6")
@@ -75,7 +75,7 @@ func _ready() -> void:
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	aspect.add_child(screen)
 	view = SubViewport.new()
-	view.size = Vector2i(WIDTH, HEIGHT)
+	view.size = VIEW_SIZE
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.own_world_3d = true
 	screen.add_child(view)
@@ -363,4 +363,6 @@ func _process(delta: float) -> void:
 	capture_angles = Vector2(player.rotation.y, pitch)
 	seq += 1
 	pending = true
-	web.smartAssistSubmit(Marshalls.raw_to_base64(image.save_png_to_buffer()), seq)
+	var bridge_frame: Image = image.duplicate()
+	bridge_frame.resize(BRIDGE_SIZE.x, BRIDGE_SIZE.y, Image.INTERPOLATE_BILINEAR)
+	web.smartAssistSubmit(Marshalls.raw_to_base64(bridge_frame.save_png_to_buffer()), seq)
