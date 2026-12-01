@@ -1,255 +1,276 @@
 extends Control
-# All detection input comes from a clean RGB viewport. Scene labels and geometry
-# are never passed to the detector.
+
 const Overlay = preload("res://overlay.gd")
-const WIDTH = 640
-const HEIGHT = 360
+const Campus = preload("res://campus.gd")
+const WIDTH := 640
+const HEIGHT := 360
+const SPAWN := Vector3(0, .015, 4)
+const INK := Color("#e6edf2")
+const MUTED := Color("#a7bbc6")
+const MINT := Color("#75dfce")
 var view: SubViewport
-var world: Node3D
+var campus: Node3D
 var player: CharacterBody3D
 var camera: Camera3D
 var overlay: Control
 var status: Label
 var result: Label
 var counter: Label
-var timer := 0.0
+var latency: Label
+var voice: CheckButton
+var inspect_frame: CheckButton
+var analyzed_preview: TextureRect
+var analyzed_texture: ImageTexture
+var submitted_image: Image
+var analyzed_image: Image
+var analyzed_detections: Array = []
 var web: JavaScriptObject
+var smoke := false
+var smoke_timer := 0.0
 var pending := false
 var seq := 0
 var last_seq := -1
 var active := false
+var timer := 0.0
 var elapsed := 0.0
+var speed := 2.2
+var period := 1.0
 var pitch := 0.0
+var capture_position := Vector3.ZERO
+var capture_angles := Vector2.ZERO
 
 func _ready() -> void:
 	var base := ColorRect.new()
-	base.color = Color("#101923")
+	base.color = Color("#101a23")
 	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(base)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 20)
+		margin.add_theme_constant_override("margin_" + side, 24)
 	add_child(margin)
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 12)
+	layout.add_theme_constant_override("separation", 14)
 	margin.add_child(layout)
-	var header := Label.new()
-	header.text = "SMART ASSIT   |   Assistive vision lab"
-	header.add_theme_font_size_override("font_size", 28)
-	layout.add_child(header)
-	var subtitle := Label.new()
-	subtitle.text = "SIMULATION 01  /  Campus corridor   •   RGB-only perception"
-	layout.add_child(subtitle)
+	label(layout, "Smart Assit", 32, INK)
+	label(layout, "Assistive vision simulator  /  School of Engineering", 16, MUTED)
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 16)
+	columns.add_theme_constant_override("separation", 20)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(columns)
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 10)
 	columns.add_child(left)
-	var screen := SubViewportContainer.new()
-	screen.custom_minimum_size = Vector2(WIDTH, HEIGHT)
-	screen.stretch = true
-	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(screen)
+	label(left, "SMART GLASSES CAMERA", 14, MINT)
+	var aspect := AspectRatioContainer.new()
+	aspect.ratio = 16.0 / 9.0
+	aspect.custom_minimum_size = Vector2(530, 300)
+	aspect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(aspect)
+	var screen := TextureRect.new()
+	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	screen.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	aspect.add_child(screen)
 	view = SubViewport.new()
 	view.size = Vector2i(WIDTH, HEIGHT)
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.own_world_3d = true
 	screen.add_child(view)
-	world = Node3D.new()
-	view.add_child(world)
+	screen.texture = view.get_texture()
+	analyzed_preview = TextureRect.new()
+	analyzed_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	analyzed_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	analyzed_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	analyzed_preview.hide()
+	screen.add_child(analyzed_preview)
+	campus = Campus.new()
+	view.add_child(campus)
 	overlay = Overlay.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(overlay)
-	var controls := Label.new()
-	controls.text = "WASD move  •  Arrow keys look  •  R reset  •  Click Start AI to enable speech"
-	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	left.add_child(controls)
+	label(left, "WASD move   ·   Arrow keys look   ·   R reset", 15, MUTED)
+	label(left, "Research prototype. A missed detection does not establish a clear path.", 14, MUTED)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size.x = 276
+	card.add_theme_stylebox_override("panel", style(Color("#172632"), 12, 15))
+	columns.add_child(card)
 	var panel := VBoxContainer.new()
-	panel.custom_minimum_size = Vector2(300, 0)
-	panel.add_theme_constant_override("separation", 14)
-	columns.add_child(panel)
-	status = Label.new()
-	status.text = "AI not started"
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(status)
-	var start := Button.new()
-	start.text = "Start AI + voice"
-	start.pressed.connect(_start_ai)
-	panel.add_child(start)
-	var stop := Button.new()
-	stop.text = "Stop AI"
-	stop.pressed.connect(_stop_ai)
-	panel.add_child(stop)
-	var reset := Button.new()
-	reset.text = "Reset position"
-	reset.pressed.connect(_reset)
-	panel.add_child(reset)
-	result = Label.new()
-	result.text = "No inference yet."
-	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	result.add_theme_font_size_override("font_size", 18)
-	panel.add_child(result)
-	counter = Label.new()
-	counter.text = "Processed frames: 0"
-	panel.add_child(counter)
-	var notes := Label.new()
-	notes.text = "Distance and OCR: next milestone.\nNo detection does not mean a clear path.\nResearch prototype, not a mobility aid."
-	notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(notes)
-	_build_world()
+	panel.add_theme_constant_override("separation", 7)
+	card.add_child(panel)
+	label(panel, "AI ASSISTANCE", 14, MINT)
+	status = label(panel, "AI not started", 15, INK)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	panel.add_child(actions)
+	button(actions, "Start AI", _start_ai, true)
+	button(actions, "Stop", _stop_ai)
+	button(panel, "Reset position", _reset)
+	voice = CheckButton.new()
+	voice.text = "Voice assistance"
+	voice.button_pressed = true
+	voice.toggled.connect(_set_voice)
+	panel.add_child(voice)
+	slider(panel, "Movement speed", 1.0, 3.5, .1, speed, " m/s", func(value: float): speed = value)
+	slider(panel, "Inference interval", .5, 3.0, .1, period, " s", func(value: float): period = value)
+	panel.add_child(HSeparator.new())
+	counter = label(panel, "Frames processed   0", 15, INK)
+	latency = label(panel, "Processing latency   —", 15, INK)
+	panel.add_child(HSeparator.new())
+	label(panel, "LATEST DETECTIONS", 14, MINT)
+	result = label(panel, "Awaiting inference.", 14, MUTED)
+	inspect_frame = CheckButton.new()
+	inspect_frame.text = "Inspect analyzed frame"
+	inspect_frame.toggled.connect(_toggle_inspection)
+	panel.add_child(inspect_frame)
+	_build_player()
 	if OS.has_feature("web"):
 		web = JavaScriptBridge.get_interface("window")
-		if web != null and bool(web.smartAssistSmokeMode()):
-			_start_ai()
+		if web != null:
+			smoke = bool(web.smartAssistSmokeMode())
+			_refresh_voice()
+			if smoke:
+				_start_ai()
 	else:
-		status.text = "Native preview: movement only. Use the Web export for AI."
+		status.text = "Movement preview. AI runs in the Web export."
+		voice.disabled = true
 
-func _box(pos: Vector3, dim: Vector3, color: Color, solid := true) -> void:
-	var mesh := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = dim
-	mesh.mesh = shape
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mesh.material_override = mat
-	if solid:
-		var body := StaticBody3D.new()
-		body.position = pos
-		world.add_child(body)
-		body.add_child(mesh)
-		var collision := CollisionShape3D.new()
-		var bounds := BoxShape3D.new()
-		bounds.size = dim
-		collision.shape = bounds
-		body.add_child(collision)
-	else:
-		mesh.position = pos
-		world.add_child(mesh)
+func style(color: Color, radius: int, padding: int) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(radius)
+	box.set_content_margin_all(padding)
+	return box
 
-func _chair(x: float, z: float) -> void:
-	var wood := Color("#b36b38")
-	var metal := Color("#344455")
-	_box(Vector3(x, .48, z), Vector3(.53,.09,.54), wood)
-	_box(Vector3(x,.82,z-.24),Vector3(.53,.59,.08),wood)
-	for dx in [-.21,.21]:
-		for dz in [-.21,.21]:
-			_box(Vector3(x+dx,.22,z+dz),Vector3(.065,.44,.065),metal)
+func label(parent: Control, caption: String, size_px: int, color: Color) -> Label:
+	var item := Label.new()
+	item.text = caption
+	item.add_theme_font_size_override("font_size", size_px)
+	item.add_theme_color_override("font_color", color)
+	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(item)
+	return item
 
-func _table(x: float, z: float) -> void:
-	_box(Vector3(x,.79,z),Vector3(1.45,.09,.72),Color("#8a654b"))
-	for dx in [-.63,.63]:
-		for dz in [-.28,.28]:
-			_box(Vector3(x+dx,.38,z+dz),Vector3(.09,.76,.09),Color("#465463"))
+func button(parent: Control, caption: String, action: Callable, primary := false) -> void:
+	var item := Button.new()
+	item.text = caption
+	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item.custom_minimum_size.y = 32
+	item.add_theme_stylebox_override("normal", style(Color("#32786e") if primary else Color("#263b49"), 6, 3))
+	item.add_theme_stylebox_override("hover", style(Color("#438e82") if primary else Color("#374f5d"), 6, 3))
+	item.add_theme_stylebox_override("pressed", style(Color("#31524e"), 6, 3))
+	item.pressed.connect(action)
+	parent.add_child(item)
 
-func _person(x: float, z: float) -> void:
-	var skin := Color("#b98868")
-	var shirt := Color("#347baf")
-	_box(Vector3(x,1.29,z),Vector3(.44,.56,.25),shirt)
-	var head := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = .15
-	sphere.height = .30
-	head.mesh = sphere
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = skin
-	head.material_override = mat
-	head.position = Vector3(x,1.73,z)
-	world.add_child(head)
-	for dx in [-.13,.13]:
-		_box(Vector3(x+dx,.47,z),Vector3(.17,.9,.19),Color("#293e52"))
-		_box(Vector3(x+dx,.07,z+.05),Vector3(.19,.14,.29),Color("#18212b"))
-	for dx in [-.29,.29]:
-		_box(Vector3(x+dx,1.22,z),Vector3(.13,.61,.15),shirt)
+func slider(parent: VBoxContainer, caption: String, low: float, high: float, step: float, initial: float, unit: String, apply: Callable) -> void:
+	var title := label(parent, "%s   %.1f%s" % [caption, initial, unit], 14, MUTED)
+	var item := HSlider.new()
+	item.min_value = low
+	item.max_value = high
+	item.step = step
+	item.value = initial
+	item.value_changed.connect(func(value: float):
+		title.text = "%s   %.1f%s" % [caption, value, unit]
+		apply.call(value)
+	)
+	parent.add_child(item)
 
-func _build_world() -> void:
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color("#b6cadd")
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color.WHITE
-	env.environment.ambient_light_energy = .72
-	world.add_child(env)
-	var light := DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-55,-28,0)
-	light.light_energy = 1.2
-	world.add_child(light)
-	_box(Vector3(0,-.1,-4),Vector3(8,.2,22),Color("#b5b1a4"))
-	_box(Vector3(-4,1.5,-4),Vector3(.2,3,22),Color("#e7e2d4"))
-	_box(Vector3(4,1.5,-4),Vector3(.2,3,22),Color("#e7e2d4"))
-	_box(Vector3(0,1.5,-15),Vector3(8,3,.2),Color("#d2d9d8"))
-	_box(Vector3(0,1.5,7),Vector3(8,3,.2),Color("#d2d9d8"))
-	for z in range(-13,7,4):
-		_box(Vector3(-3.87,1.1,z),Vector3(.06,2.2,1.35),Color("#456277"),false)
-		_box(Vector3(3.87,1.65,z),Vector3(.06,1.25,1.8),Color("#8ab8cf"),false)
-	_chair(-1.1,-1.3)
-	_chair(1.4,-4.5)
-	_table(-2.0,-7)
-	_person(.65,-3)
-	_person(-.8,-10)
-	var sign := Label3D.new()
-	sign.text = "COMPUTER SCIENCE"
-	sign.font_size = 72
-	sign.pixel_size = .006
-	sign.position = Vector3(0,2.35,-14.85)
-	sign.modulate = Color("#19364b")
-	world.add_child(sign)
+func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
-	world.add_child(player)
-	var c := CollisionShape3D.new()
+	campus.add_child(player)
+	var body := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = .27
 	capsule.height = 1.6
-	c.shape = capsule
-	c.position = Vector3(0,.8,0)
-	player.add_child(c)
+	body.shape = capsule
+	body.position.y = .8
+	player.add_child(body)
 	camera = Camera3D.new()
-	camera.position = Vector3(0,1.63,0)
-	camera.fov = 75
+	camera.position.y = 1.62
+	camera.fov = 65
+	camera.near = .12
+	camera.far = 35
 	player.add_child(camera)
 	camera.current = true
 	_reset()
 
 func _reset() -> void:
-	player.position = Vector3(0,0.01,4)
+	player.position = SPAWN
 	player.rotation = Vector3.ZERO
+	player.velocity = Vector3.ZERO
 	pitch = 0.0
 	camera.rotation.x = 0.0
-	player.velocity = Vector3.ZERO
-	overlay.call("set_detections", [])
+	_clear_analysis()
+	last_seq = seq
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	var turn := float(Input.is_physical_key_pressed(KEY_LEFT)) - float(Input.is_physical_key_pressed(KEY_RIGHT))
 	player.rotate_y(turn * delta * 1.6)
-	pitch = clampf(pitch + (float(Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_DOWN))) * delta, -.6,.6)
+	pitch = clampf(pitch + (float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN))) * delta, -.6, .6)
 	camera.rotation.x = pitch
-	var d := Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
-	player.velocity = player.basis * d.normalized() * 2.2
+	var axes := Vector3(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), 0, float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	var target := player.basis * axes.normalized() * speed
+	player.velocity = player.velocity.move_toward(target, delta * 12.0)
 	player.move_and_slide()
 	if Input.is_physical_key_pressed(KEY_R):
 		_reset()
 
+func _toggle_inspection(value: bool) -> void:
+	overlay.call("set_detections", [])
+	if value and analyzed_image != null:
+		_show_analyzed_frame()
+	else:
+		analyzed_preview.hide()
+
+func _show_analyzed_frame() -> void:
+	if analyzed_texture == null:
+		analyzed_texture = ImageTexture.create_from_image(analyzed_image)
+		analyzed_preview.texture = analyzed_texture
+	else:
+		analyzed_texture.update(analyzed_image)
+	analyzed_preview.show()
+	overlay.call("set_detections", analyzed_detections)
+
+func _clear_analysis() -> void:
+	analyzed_preview.hide()
+	overlay.call("set_detections", [])
+	submitted_image = null
+	analyzed_image = null
+	analyzed_detections = []
+
+func _set_voice(value: bool) -> void:
+	if web != null:
+		web.smartAssistSetVoice(value)
+		_refresh_voice()
+
+func _refresh_voice(state: Dictionary = {}) -> void:
+	if state.is_empty():
+		state = JSON.parse_string(str(web.smartAssistState()))
+	var available: bool = state.get("voiceAvailable", false)
+	voice.disabled = not available
+	var detail: String = state.get("voiceStatus", "On")
+	match detail:
+		"On", "Off":
+			voice.text = "Voice assistance · " + detail.to_lower() if available else "Voice API unavailable"
+		_:
+			voice.text = detail
+
 func _start_ai() -> void:
-	if web == null:
-		status.text = "AI requires the browser export."
-		return
-	if active:
+	if web == null or active:
 		return
 	pending = false
 	elapsed = 0.0
-	timer = 0.0
+	timer = period
 	last_seq = seq
 	active = true
 	web.smartAssistEnable()
-	status.text = "Loading AI model..."
+	status.text = "Loading AI model…"
 
 func _stop_ai() -> void:
 	active = false
@@ -258,9 +279,31 @@ func _stop_ai() -> void:
 		web.smartAssistDisable()
 	status.text = "AI stopped"
 	result.text = "No active inference."
-	overlay.call("set_detections", [])
+	latency.text = "Processing latency   —"
+	_clear_analysis()
+
+func _capture_matches_camera() -> bool:
+	return player.position.distance_to(capture_position) < .17 and Vector2(player.rotation.y, pitch).distance_to(capture_angles) < .09
 
 func _process(delta: float) -> void:
+	if smoke:
+		smoke_timer += delta
+		if smoke_timer >= .1:
+			smoke_timer = 0.0
+			var viewport_rect: Rect2 = overlay.get_global_rect()
+			var walker: Vector3 = campus.get("walker").position
+			web.smartAssistTelemetry(JSON.stringify({
+				"pose": [player.position.x, player.position.y, player.position.z, player.rotation.y, pitch],
+				"collisions": player.get_slide_collision_count(),
+				"walker": [walker.x, walker.z],
+				"viewport": [viewport_rect.position.x, viewport_rect.position.y, viewport_rect.size.x, viewport_rect.size.y],
+				"overlay": overlay.get("detections"),
+				"overlay_seq": last_seq,
+				"inspecting": analyzed_preview.visible,
+				"inspect_control": [inspect_frame.global_position.x, inspect_frame.global_position.y, inspect_frame.size.x, inspect_frame.size.y],
+				"speed": speed,
+				"period": period,
+			}))
 	if not active or web == null:
 		return
 	elapsed += delta
@@ -268,35 +311,49 @@ func _process(delta: float) -> void:
 	var state = JSON.parse_string(str(web.smartAssistState()))
 	if not state is Dictionary:
 		return
+	_refresh_voice(state)
 	status.text = str(state.get("status", "Connecting"))
 	if state.get("error", false):
 		pending = false
 		active = false
-		result.text = "AI unavailable. No inference."
-		overlay.call("set_detections", [])
+		result.text = "AI unavailable. Select Start AI to retry."
+		latency.text = "Processing latency   —"
+		_clear_analysis()
 		return
+	if not analyzed_preview.visible and not _capture_matches_camera() and not overlay.get("detections").is_empty():
+		overlay.call("set_detections", [])
 	var received := int(state.get("seq", -1))
-	if received == seq and received != last_seq:
-		last_seq = received
+	if pending and received == seq:
 		pending = false
-		var detections: Array = state.get("detections", [])
-		overlay.call("set_detections", detections)
-		counter.text = "Processed frames: " + str(state.get("frames", 0))
-		var lines: PackedStringArray = []
-		for item in detections.slice(0,5):
-			lines.append("%s · %s · %.0f%%" % [item["label"],item["direction"],float(item["score"])*100.0])
-		result.text = "\n".join(lines) if not lines.is_empty() else "No confident detections. Path safety unknown."
+		counter.text = "Frames processed   " + str(state.get("frames", 0))
+		latency.text = "Processing latency   %.0f ms" % float(state.get("latencyMs", 0))
+		if received != last_seq:
+			last_seq = received
+			var detections: Array = state.get("detections", [])
+			analyzed_image = submitted_image
+			analyzed_detections = detections
+			if inspect_frame.button_pressed and analyzed_image != null:
+				_show_analyzed_frame()
+			elif _capture_matches_camera():
+				overlay.call("set_detections", detections)
+			var lines: PackedStringArray = []
+			for item in detections.slice(0, 3):
+				lines.append("%s  ·  %s  ·  %.0f%%" % [item["label"], item["direction"], float(item["score"]) * 100.0])
+			result.text = "\n".join(lines) if not lines.is_empty() else "No confident detections."
 	if pending and elapsed > 30.0:
 		_stop_ai()
-		status.text = "Inference timeout. Assistance unavailable."
+		status.text = "Inference timed out. Select Start AI to retry."
 		return
-	if timer >= 1.0 and not pending and bool(state.get("ready", false)) and not bool(state.get("busy", false)):
-		timer = 0.0
-		elapsed = 0.0
-		var image := view.get_texture().get_image()
-		if image == null or image.is_empty():
-			return
-		image.resize(WIDTH,HEIGHT)
-		seq += 1
-		pending = true
-		web.smartAssistSubmit(Marshalls.raw_to_base64(image.save_png_to_buffer()),seq)
+	if timer < period or pending or not state.get("ready", false) or state.get("busy", false):
+		return
+	timer = 0.0
+	elapsed = 0.0
+	var image := view.get_texture().get_image()
+	if image == null or image.is_empty():
+		return
+	submitted_image = image
+	capture_position = player.position
+	capture_angles = Vector2(player.rotation.y, pitch)
+	seq += 1
+	pending = true
+	web.smartAssistSubmit(Marshalls.raw_to_base64(image.save_png_to_buffer()), seq)

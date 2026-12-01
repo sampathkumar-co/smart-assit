@@ -4,16 +4,16 @@ const fs=require("node:fs");
 const path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"../web/assist.js"),"utf8");
 function harness(){
- let now=100000,loadFail=false,inferFail=false,spoken=[],cancel=0,runCount=0,lastTensor=null,waitRun=null;
+ let now=100000,loadFail=false,inferFail=false,spoken=[],lastUtterance,cancel=0,runCount=0,lastTensor=null,waitRun=null;
  const output=new Float32Array(84);output[0]=160;output[1]=160;output[2]=80;output[3]=90;output[4]=.9;
  const ort={env:{wasm:{}},InferenceSession:{create:async()=>{if(loadFail)throw Error("mock load failure");return {inputNames:["in"],outputNames:["out"],run:async(input)=>{runCount++;lastTensor=input.in;if(inferFail)throw Error("mock inference failure");if(waitRun)await waitRun;return {out:{data:output,dims:[1,84,1]}}}}}},Tensor:class{constructor(type,data,dims){Object.assign(this,{type,data,dims})}}};
- const speechSynthesis={cancel:()=>cancel++,speak:u=>spoken.push(u.text)};const window={ort,speechSynthesis};
+ const speechSynthesis={cancel:()=>cancel++,speak:u=>{lastUtterance=u;spoken.push(u.text);}};const window={ort,speechSynthesis};
  class Image{constructor(){this.naturalWidth=640;this.naturalHeight=360}async decode(){}}
  const document={createElement:()=>({getContext:()=>({fillRect(){},drawImage(){},getImageData(){return {data:new Uint8ClampedArray(320*320*4).fill(127)}}})})};
  const Date={now:()=>now};const performance={now:()=>now};
  class SpeechSynthesisUtterance{constructor(text){this.text=text}}
  new Function("window","ort","speechSynthesis","SpeechSynthesisUtterance","Image","document","Date","performance","module",source)(window,ort,speechSynthesis,SpeechSynthesisUtterance,Image,document,Date,performance,undefined);
- return {window,state:()=>JSON.parse(window.smartAssistState()),flush:async()=>{for(let i=0;i<16;i++)await Promise.resolve()},advance:n=>now+=n,spoken,get cancel(){return cancel},get runs(){return runCount},get tensor(){return lastTensor},failLoad:v=>loadFail=v,failInfer:v=>inferFail=v,delay:p=>waitRun=p};
+ return {window,state:()=>JSON.parse(window.smartAssistState()),flush:async()=>{for(let i=0;i<16;i++)await Promise.resolve()},advance:n=>now+=n,spoken,output,get utterance(){return lastUtterance},get cancel(){return cancel},get runs(){return runCount},get tensor(){return lastTensor},failLoad:v=>loadFail=v,failInfer:v=>inferFail=v,delay:p=>waitRun=p};
 }
 async function start(h){h.window.smartAssistEnable();await h.flush();}
 test("load failure reports error and retries with Start alone",async()=>{const h=harness();h.failLoad(true);await start(h);assert.equal(h.state().error,true);assert.equal(h.state().ready,false);h.failLoad(false);await start(h);assert.equal(h.state().ready,true);});
@@ -25,3 +25,33 @@ test("one in-flight frame and stop discards stale results",async()=>{const h=har
 test("manual stop and restart",async()=>{const h=harness();await start(h);h.window.smartAssistDisable();assert.equal(h.state().ready,false);await start(h);assert.equal(h.state().ready,true);});
 test("no invalid tensor score accepted",()=>{const mod={exports:{}};new Function("module",source)(mod);const raw=new Float32Array(84);raw[0]=160;raw[1]=160;raw[2]=80;raw[3]=90;raw[4]=Infinity;assert.equal(mod.exports.decode(raw,[1,84,1],{width:640,height:360,scale:.5,padX:0,padY:70}).length,0);});
 test("invalid tensor length and image metadata rejected",()=>{const mod={exports:{}};new Function("module",source)(mod);assert.throws(()=>mod.exports.decode(new Float32Array(1),[1,84,1],{width:640,height:360,scale:.5,padX:0,padY:70}));assert.throws(()=>mod.exports.decode(new Float32Array(84),[1,84,1],{width:640,height:360,scale:0,padX:0,padY:70}));});
+
+test("duplicate suppression survives an intervening different announcement", async () => {
+  const h = harness();
+  await start(h);
+  h.advance(4000);
+  await h.window.smartAssistSubmit("fixture", 1);
+  h.output[0] = 75;
+  h.advance(3600);
+  await h.window.smartAssistSubmit("fixture", 2);
+  assert.equal(h.spoken.at(-1), "person detected on your left.");
+  h.output[0] = 160;
+  const count = h.spoken.length;
+  h.advance(3600);
+  await h.window.smartAssistSubmit("fixture", 3);
+  assert.equal(h.spoken.length, count);
+});
+
+test("voice output failure is visible and muting preserves detector inference", async () => {
+  const h = harness();
+  await start(h);
+  h.utterance.onerror({error: "synthesis-failed"});
+  assert.equal(h.state().voiceStatus, "Speech output unavailable");
+  const count = h.spoken.length;
+  h.window.smartAssistSetVoice(false);
+  h.advance(4000);
+  await h.window.smartAssistSubmit("fixture", 1);
+  assert.equal(h.state().seq, 1);
+  assert.equal(h.state().voiceStatus, "Off");
+  assert.equal(h.spoken.length, count);
+});

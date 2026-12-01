@@ -41,15 +41,23 @@ function announce(d){
 }
 if(typeof module!=="undefined") module.exports={decode,direction,iou,announce,LABELS};
 if(typeof window!=="undefined"){
-  const state={status:"AI not started",ready:false,busy:false,error:false,seq:-1,detections:[],frames:0};
-  let session=null,loading=null,enabled=false,generation=0,lastVoice=0,lastMessage="",lastRepeat=0;
+  const state={status:"AI not started",ready:false,busy:false,error:false,seq:-1,detections:[],frames:0,latencyMs:null,voiceEnabled:true,voiceAvailable:"speechSynthesis" in window,voiceStatus:"On"};
+  let session=null,loading=null,enabled=false,generation=0,lastVoice=-Infinity;
+  const spokenAt=new Map();
   function say(message,force=false){
-    if(!enabled||!("speechSynthesis" in window))return;
+    if(!enabled||!state.voiceEnabled||!state.voiceAvailable)return;
     const now=Date.now();
-    if(!force&&(now-lastVoice<3500||(message===lastMessage&&now-lastRepeat<10000)))return;
-    lastVoice=now;lastMessage=message;lastRepeat=now;
+    if(!force&&(now-lastVoice<3500||(now-(spokenAt.get(message)??-Infinity)<10000)))return;
+    lastVoice=now;spokenAt.set(message,now);
     const u=new SpeechSynthesisUtterance(message);
-    u.lang="en-IN";u.rate=1;
+    u.lang="en";u.rate=1;
+    const voiceGeneration=generation;
+    u.onstart=()=>{if(state.voiceEnabled&&generation===voiceGeneration)state.voiceStatus="On";};
+    u.onerror=event=>{
+      if(state.voiceEnabled&&generation===voiceGeneration&&!["interrupted","canceled"].includes(event.error)){
+        state.voiceStatus=event.error==="not-allowed"?"Click Start to enable speech":"Speech output unavailable";
+      }
+    };
     speechSynthesis.cancel();speechSynthesis.speak(u);
   }
   async function load(){
@@ -57,20 +65,30 @@ if(typeof window!=="undefined"){
     if(!loading)loading=(async()=>{
       if(!window.ort)throw Error("ONNX Runtime script unavailable");
       ort.env.wasm.numThreads=1;
-      ort.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+      ort.env.wasm.proxy=true;
+      ort.env.wasm.wasmPaths=typeof document.baseURI==="string"?new URL("ort/",document.baseURI).href:"ort/";
       session=await ort.InferenceSession.create("./yolov8n.onnx",{executionProviders:["wasm"],graphOptimizationLevel:"all"});
       return session;
     })().catch(e=>{loading=null;throw e;});
     return loading;
   }
   window.smartAssistSmokeMode=()=>window.__smartAssistSmoke===true;
+  window.smartAssistTelemetry=value=>{
+    if(window.smartAssistSmokeMode())window.__smartAssistTelemetry=JSON.parse(value);
+  };
+  window.smartAssistSetVoice=value=>{
+    state.voiceEnabled=Boolean(value);
+    state.voiceStatus=state.voiceEnabled?"On":"Off";
+    if(!state.voiceEnabled&&state.voiceAvailable)speechSynthesis.cancel();
+  };
   window.smartAssistEnable=()=>{
     if(enabled&&!state.error)return;
     enabled=true;const g=++generation;
+    if(state.voiceEnabled)state.voiceStatus="On";
     Object.assign(state,{ready:false,error:false,status:"Loading YOLOv8-N...",detections:[]});
     say("Smart Assit starting. Experimental assistance only.",true);
     load().then(()=>{if(g===generation&&enabled)Object.assign(state,{ready:true,status:"AI ready · awaiting RGB frame"});})
-      .catch(e=>{if(g===generation){Object.assign(state,{ready:false,error:true,status:"Model load failed: "+e.message});say("AI unavailable.",true);enabled=false;}});
+      .catch(e=>{if(g===generation){Object.assign(state,{ready:false,error:true,status:"Model load failed: "+e.message});say("AI assistance unavailable.",true);enabled=false;}});
   };
   window.smartAssistDisable=()=>{
     enabled=false;++generation;
@@ -102,16 +120,17 @@ if(typeof window!=="undefined"){
       const {tensor,meta}=await preprocess(image);
       const outputs=await session.run({[session.inputNames[0]]:tensor});
       const output=outputs[session.outputNames[0]];
-      const detections=decode(output.data,output.dims,meta);
+      const detections=decode(output.data,output.dims,meta,.30);
+      const latencyMs=Math.round(performance.now()-begin);
       if(g!==generation||!enabled)return;
-      Object.assign(state,{seq,detections,frames:state.frames+1,status:"AI live · "+Math.round(performance.now()-begin)+" ms"});
+      Object.assign(state,{seq,detections,frames:state.frames+1,latencyMs,status:"AI running"});
       if(detections.length){
         // Central objects first, then confidence; do not infer distance from box size.
         const d=[...detections].sort((a,b)=>Number(b.direction==="ahead")-Number(a.direction==="ahead")||b.score-a.score)[0];
         say(announce(d));
       }
     }catch(e){
-      if(g===generation){Object.assign(state,{ready:false,error:true,status:"Inference failed: "+e.message,detections:[]});say("AI unavailable.",true);enabled=false;}
+      if(g===generation){Object.assign(state,{ready:false,error:true,status:"Inference failed: "+e.message,detections:[]});say("AI assistance unavailable.",true);enabled=false;}
     }finally{state.busy=false;}
   };
 }

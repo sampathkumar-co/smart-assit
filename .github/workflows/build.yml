@@ -1,6 +1,8 @@
 name: Smart Assit Web build
 on:
   push:
+    branches: [main, 'codex/**']
+  pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -19,8 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+      - name: Restore browser dependencies
+        run: |
+          npm ci --ignore-scripts
+          touch node_modules/.gdignore
       - name: Test decoder and alert policy
-        run: node --test tests/decoder.test.cjs tests/bridge.test.cjs
+        run: npm test
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -30,42 +37,44 @@ jobs:
           python -m pip install ultralytics==8.3.40 onnx==1.17.0 onnxruntime==1.20.1 'numpy<2'
       - name: Install pinned Godot and templates on runner
         run: |
-          set -eux
-          curl -fL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
-          unzip -q /tmp/godot.zip -d /tmp
-          sudo install /tmp/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
-          curl -fL --retry 3 -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
-          unzip -q /tmp/templates.tpz -d /tmp/godot-templates
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          release=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          curl -fsSL --retry 3 -O "$release/SHA512-SUMS.txt"
+          for asset in Godot_v4.3-stable_linux.x86_64.zip Godot_v4.3-stable_export_templates.tpz; do
+            curl -fsSL --retry 3 -O "$release/$asset"
+            grep "  $asset$" SHA512-SUMS.txt | sha512sum --check
+          done
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          sudo install Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          unzip -q Godot_v4.3-stable_export_templates.tpz -d /tmp/godot-templates
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
           cp /tmp/godot-templates/templates/web_nothreads*.zip "$HOME/.local/share/godot/export_templates/4.3.stable/"
       - name: Import and validate scene
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --path . --editor --import 2>&1 | tee /tmp/import.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/import.log; then exit 1; fi
-          godot --headless --path . --quit-after 30 2>&1 | tee /tmp/scene.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/scene.log; then exit 1; fi
+          mkdir -p evidence
+          touch evidence/.gdignore
+          godot --headless --path . --editor --import 2>&1 | tee evidence/godot-import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' evidence/godot-import.log; then exit 1; fi
+          godot --headless --path . --quit-after 30 2>&1 | tee evidence/godot-scene.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' evidence/godot-scene.log; then exit 1; fi
       - name: Export actual detector and Godot Web application
         run: |
           mkdir -p build
           python scripts/export_model.py
-          godot --headless --path . --export-release Web build/index.html
-          cp web/assist.js build/assist.js
-          test -s build/index.wasm
-          test -s build/index.pck
-          test -s build/yolov8n.onnx
-          touch build/.nojekyll
+          npm run build:web
       - name: Verify real detector against known photo
         run: python scripts/check_model.py
       - name: Verify Godot Web camera to real inference
         run: |
-          npm install --no-save playwright@1.50.1
-          npx playwright install --with-deps chromium
-          python -m http.server 8765 --directory build >/tmp/web.log 2>&1 &
+          npx --no-install playwright install --with-deps chromium
+          python -m http.server 8765 --bind 127.0.0.1 --directory build >/tmp/web.log 2>&1 &
           server=$!
-          trap 'kill $server || true' EXIT
-          node tests/browser-smoke.cjs
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8765/index.html -o /dev/null
+          npm run test:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -88,6 +97,9 @@ jobs:
     permissions:
       pages: write
       id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

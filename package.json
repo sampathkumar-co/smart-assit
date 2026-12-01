@@ -1,0 +1,13 @@
+{
+  "name": "smart-assit",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/decoder.test.cjs tests/bridge.test.cjs",
+    "test:browser": "node tests/browser-smoke.cjs",
+    "build:web": "bash scripts/build_web.sh"
+  },
+  "devDependencies": {
+    "onnxruntime-web": "1.20.1",
+    "playwright": "1.50.1"
+  }
+}
