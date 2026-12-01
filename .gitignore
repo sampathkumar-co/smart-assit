@@ -1,0 +1,7 @@
+.godot/
+build/
+*.onnx
+*.pt
+__pycache__/
+.venv/
+node_modules/
