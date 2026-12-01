@@ -27,6 +27,7 @@ var analyzed_detections: Array = []
 var web: JavaScriptObject
 var smoke := false
 var smoke_timer := 0.0
+var first_contact: Array[float] = []
 var pending := false
 var seq := 0
 var last_seq := -1
@@ -205,6 +206,7 @@ func _reset() -> void:
 	pitch = 0.0
 	camera.rotation.x = 0.0
 	_clear_analysis()
+	first_contact.clear()
 	last_seq = seq
 
 func _physics_process(delta: float) -> void:
@@ -218,6 +220,9 @@ func _physics_process(delta: float) -> void:
 	var target := player.basis * axes.normalized() * speed
 	player.velocity = player.velocity.move_toward(target, delta * 12.0)
 	player.move_and_slide()
+	if smoke and first_contact.is_empty() and player.get_slide_collision_count() > 0:
+		var normal := player.get_slide_collision(0).get_normal()
+		first_contact.assign([player.position.x, player.position.z, normal.x, normal.z])
 	if Input.is_physical_key_pressed(KEY_R):
 		_reset()
 
@@ -295,6 +300,8 @@ func _process(delta: float) -> void:
 			web.smartAssistTelemetry(JSON.stringify({
 				"pose": [player.position.x, player.position.y, player.position.z, player.rotation.y, pitch],
 				"collisions": player.get_slide_collision_count(),
+				"first_contact": first_contact,
+				"velocity_x": player.velocity.x,
 				"walker": [walker.x, walker.z],
 				"viewport": [viewport_rect.position.x, viewport_rect.position.y, viewport_rect.size.x, viewport_rect.size.y],
 				"overlay": overlay.get("detections"),

@@ -86,13 +86,14 @@ async function checkNavigation(page) {
   checks.wall = (await page.evaluate(snapshot)).sim;
   assert.ok(checks.wall.pose[0] <= 3.25);
   await reset(page);
-  await pressUntil(page, "KeyA", () => window.__smartAssistTelemetry.pose[0] < -1.19);
-  await pressUntil(page, "KeyW", () => {
-    const sim = window.__smartAssistTelemetry;
-    return sim.collisions > 0 && sim.pose[2] < 1.55;
-  });
+  await pressUntil(page, "KeyA", () => window.__smartAssistTelemetry.pose[0] < -.86);
+  await wait(page, () => Math.abs(window.__smartAssistTelemetry.velocity_x) < .01);
+  await pressUntil(page, "KeyW", () => window.__smartAssistTelemetry.first_contact.length > 0);
   checks.furniture = (await page.evaluate(snapshot)).sim;
-  assert.ok(checks.furniture.pose[2] >= 1.16);
+  const [hitX, hitZ, , normalZ] = checks.furniture.first_contact;
+  assert.ok(hitX > -1.8 && hitX < -.85 && hitZ > 1.06 && hitZ < 1.58 && normalZ > .7,
+    "Expected frontal chair contact before the capsule reached the chair: " + checks.furniture.first_contact);
+
   await reset(page);
   return checks;
 }

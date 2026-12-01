@@ -21,7 +21,7 @@ Cloud run on December 1, 2026 using Godot 4.3-stable, Python 3.11, and Chromium 
 | 4 | Left and right movement | Real A and D key presses changed X in opposite directions. |
 | 5 | Camera rotation | Arrow-key input changed both yaw and pitch. |
 | 6 | Wall collision | Player stopped at X = 3.24 m and reported a physics collision. |
-| 7 | Furniture collision | The chair blocked the capsule at Z = 1.27 m and registered a collision. |
+| 7 | Furniture collision | The chair blocked the capsule at Z = 1.36 m on first contact. The regression latches the physics contact before the capsule can slide around the edge. [Contact evidence](validation/chair-contact.json) |
 | 8 | Reset | R restored position and camera orientation. |
 | 9 | RGB camera capture | Real Godot camera pixels reached the Web detector with the dashboard excluded. |
 | 10 | Image preprocessing | Mocked tests checked RGB channel normalization, tensor shape and box unpadding. The same path received real browser frames. |
