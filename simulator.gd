@@ -217,7 +217,7 @@ func _build_world() -> void:
 	_reset()
 
 func _reset() -> void:
-	player.position = Vector3(0,0,4)
+	player.position = Vector3(0,0.01,4)
 	player.rotation = Vector3.ZERO
 	pitch = 0.0
 	camera.rotation.x = 0.0
@@ -241,6 +241,12 @@ func _start_ai() -> void:
 	if web == null:
 		status.text = "AI requires the browser export."
 		return
+	if active:
+		return
+	pending = false
+	elapsed = 0.0
+	timer = 0.0
+	last_seq = seq
 	active = true
 	web.smartAssistEnable()
 	status.text = "Loading AI model..."
@@ -283,6 +289,7 @@ func _process(delta: float) -> void:
 	if pending and elapsed > 30.0:
 		_stop_ai()
 		status.text = "Inference timeout. Assistance unavailable."
+		return
 	if timer >= 1.0 and not pending and bool(state.get("ready", false)) and not bool(state.get("busy", false)):
 		timer = 0.0
 		elapsed = 0.0
