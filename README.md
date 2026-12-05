@@ -37,3 +37,7 @@ In one terminal run `python -m http.server 8765 --bind 127.0.0.1 --directory bui
 - View the architecture and asset provenance. [Architecture](docs/ARCHITECTURE.md)
 - Review the milestone checklist, verified behavior, and evidence. [Milestone report](docs/MILESTONE.md)
 - Follow the Pages setup and walkthrough. [Deployment and demo](docs/DEMO.md)
+
+## Language selection
+
+On startup, select Telugu, English, or Hindi before using the simulator. The selected language is confirmed visually and spoken using an available OS/browser voice. The Web build also offers a microphone button for recognizing language names (browser support and permission required); button selection works without microphone access. Subsequent AI announcements use the selected language; less-common object classes use a generic localized object description. Native Godot is still a movement-only preview with language-selection speech. Chrome is recommended for browser voice recognition. If a matching voice is unavailable, install one in your operating system; browser speech may depend on the OS or online services.

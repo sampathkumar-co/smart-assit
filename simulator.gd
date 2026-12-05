@@ -1,6 +1,9 @@
 extends Control
 
 const Overlay = preload("res://overlay.gd")
+const LanguagePicker = preload("res://language_picker.gd")
+var language_picker: Control
+var language_status: Label
 const Campus = preload("res://campus.gd")
 const VIEW_SIZE := Vector2i(896, 504)
 const BRIDGE_SIZE := Vector2i(640, 360)
@@ -102,6 +105,10 @@ func _ready() -> void:
 	var panel := VBoxContainer.new()
 	panel.add_theme_constant_override("separation", 7)
 	card.add_child(panel)
+	language_status = Label.new()
+	language_status.text = "Language: not selected"
+	language_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(language_status)
 	label(panel, "AI ASSISTANCE", 14, MINT)
 	status = label(panel, "AI not started", 15, INK)
 	var actions := HBoxContainer.new()
@@ -138,6 +145,16 @@ func _ready() -> void:
 	else:
 		status.text = "Movement preview. AI runs in the Web export."
 		voice.disabled = true
+	if not smoke:
+		language_picker = LanguagePicker.new()
+		language_picker.set("bridge", web)
+		language_picker.connect("chosen", _language_chosen)
+		add_child(language_picker)
+	else:
+		language_status.text = "English is selected (automated test)."
+
+func _language_chosen(_code: String, confirmation: String) -> void:
+	language_status.text = confirmation
 
 func style(color: Color, radius: int, padding: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -210,6 +227,8 @@ func _reset() -> void:
 	last_seq = seq
 
 func _physics_process(delta: float) -> void:
+	if is_instance_valid(language_picker) and language_picker.visible:
+		return
 	if not is_instance_valid(player):
 		return
 	var turn := float(Input.is_physical_key_pressed(KEY_LEFT)) - float(Input.is_physical_key_pressed(KEY_RIGHT))
@@ -267,6 +286,8 @@ func _refresh_voice(state: Dictionary = {}) -> void:
 			voice.text = detail
 
 func _start_ai() -> void:
+	if is_instance_valid(language_picker) and language_picker.visible:
+		return
 	if web == null or active:
 		return
 	pending = false

@@ -55,3 +55,17 @@ test("voice output failure is visible and muting preserves detector inference", 
   assert.equal(h.state().voiceStatus, "Off");
   assert.equal(h.spoken.length, count);
 });
+
+test("Telugu, English and Hindi language selection confirms and localizes speech",async()=>{
+ for(const [code,confirmation] of [["en","English is selected."],["te","తెలుగు భాష ఎంపిక చేయబడింది."],["hi","हिंदी भाषा चुनी गई है।"]]){
+  const h=harness();assert.equal(h.window.smartAssistSelectLanguage(code),true);
+  assert.equal(h.spoken.at(-1),confirmation);
+  assert.equal(JSON.parse(h.window.smartAssistLanguageState()).selected,code);
+  await start(h);h.advance(4000);await h.window.smartAssistSubmit("fixture",1);
+  assert.match(h.spoken.at(-1),code==="te"?/వ్యక్తి/:code==="hi"?/व्यक्ति/:/person detected ahead/);
+ }
+});
+test("voice language parser rejects ambiguous and unknown selections",()=>{
+ const mod={exports:{}};new Function("module",source)(mod);
+ for(const [input,code] of [["Telugu","te"],["I choose English","en"],["हिंदी","hi"],["తెలుగు","te"],["English or Hindi",null],["French",null]])assert.equal(mod.exports.parseLanguage(input),code);
+});
