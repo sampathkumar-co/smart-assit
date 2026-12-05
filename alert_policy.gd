@@ -35,8 +35,10 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 
 # A 2–3 m obstacle must not wait behind a longer, less relevant announcement.
 static func should_interrupt(next: Dictionary, old: Dictionary, old_distance: float, elapsed: int, history: Dictionary) -> bool:
-	if next.is_empty() or next["key"]==old["key"] or elapsed<400:
+	if next.is_empty() or elapsed<400:
 		return false
+	if next["key"]==old["key"]:
+		return str(old.get("label",""))=="unidentified obstacle" and str(next.get("label",""))!="unidentified obstacle" and old_distance>.8
 	var distance := float(next["distance_m"])
 	var old_ahead: bool = str(old.get("direction",""))=="ahead"
 	# Preserve a warning about an immediate hazard straight ahead.

@@ -69,7 +69,7 @@ func _initialize() -> void:
 		push_error("Repeated person starved a new nearby object")
 		quit(1)
 		return
-	var unknown := Depth.current_candidates({},hits,tracks,5000)
+	var unknown := Depth.current_candidates({},hits,tracks,17000)
 	if unknown.is_empty() or unknown[0]["label"]!="unidentified obstacle":
 		push_error("Expired classification reused")
 		quit(1)
@@ -101,5 +101,25 @@ func _initialize() -> void:
 		push_error("Single low-body hit at 2.3 m was neglected")
 		quit(1)
 		return
-	print("Depth, live visibility, fairness, thin obstacle, side urgency, stale-label, 2.3 m preemption and clear phrase checks passed")
+	var chair_tracks := {55:{"label":"chair","score":.8,"seen":1000,"last_live":5900}}
+	var chair_live := Depth.current_candidates({},hits,chair_tracks,6000)
+	if chair_live.is_empty() or chair_live[0]["label"]!="chair":
+		push_error("Continuous range track lost previously recognized chair")
+		quit(1)
+		return
+	var chair_stale := Depth.current_candidates({},hits,chair_tracks,7000)
+	if chair_stale.is_empty() or chair_stale[0]["label"]!="unidentified obstacle":
+		push_error("Discontinuous track retained stale chair label")
+		quit(1)
+		return
+	var region_match := Depth.fallback_association([.25,.4,.45,.8],[{"box":[.24,.39,.46,.81],"collider_id":55,"distance_m":2.3}])
+	if region_match.get("collider_id")!=55:
+		push_error("Localized collider association lost valid partial object")
+		quit(1)
+		return
+	if not Policy.should_interrupt({"key":"55","label":"chair","distance_m":2.3},{"key":"55","label":"unidentified obstacle","direction":"ahead"},2.3,600,{}):
+		push_error("Generic alert did not upgrade to recognized chair")
+		quit(1)
+		return
+	print("Depth, live visibility, fairness, 2.3 m preemption, chair label continuity and generic-to-named upgrade checks passed")
 	quit(0)

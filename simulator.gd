@@ -5,6 +5,7 @@ const Depth = preload("res://simulator_depth.gd")
 const AlertPolicy = preload("res://alert_policy.gd")
 var live_timer := 0.0
 var native_directions: Dictionary = {}
+var native_roi_cursor := 0
 var native_tracks: Dictionary = {}
 var native_history: Dictionary = {}
 var native_attempts: Dictionary = {}
@@ -662,7 +663,16 @@ func _process(delta: float) -> void:
 		web.smartAssistSubmit(Marshalls.raw_to_base64(bridge_frame.save_png_to_buffer()), seq, true)
 	else:
 		var path := native_folder.path_join("frame-%s.png" % seq)
-		if bridge_frame.save_png(path) != OK or not _native_write("request.json", {"seq":seq}):
+		var proposals: Array = []
+		for region in Depth.localized_regions(capture_depth):
+			var id := int(region["collider_id"])
+			if float(region["distance_m"])<=4.5 and not native_tracks.has(id):
+				proposals.append(region["box"])
+		var roi: Array = []
+		if not proposals.is_empty():
+			roi=proposals[native_roi_cursor % proposals.size()]
+			native_roi_cursor+=1
+		if bridge_frame.save_png(path) != OK or not _native_write("request.json", {"seq":seq,"roi":roi}):
 			pending = false
 			status.text = "Cannot submit native camera frame."
 
@@ -739,7 +749,7 @@ func _native_learn_tracks(detections: Array) -> void:
 		var broad: bool = label_name in ["wall","railing"]
 		var previous_broad: bool = str(previous.get("label","")) in ["wall","railing"]
 		if previous.is_empty() or (previous_broad and not broad) or (broad==previous_broad and float(d.get("score",0))>float(previous.get("score",0))):
-			seen[id]={"label":label_name,"score":float(d.get("score",0)),"seen":now}
+			seen[id]={"label":label_name,"score":float(d.get("score",0)),"seen":now,"last_live":now}
 	for id in seen:
 		var prior: Dictionary = native_tracks.get(id,{})
 		var current: Dictionary = seen[id]
@@ -753,13 +763,16 @@ func _native_live_update() -> void:
 		return
 	var now := Time.get_ticks_msec()
 	for id in native_tracks.keys():
-		if now-int(native_tracks[id].get("seen",0))>3500:
+		if now-int(native_tracks[id].get("seen",0))>15000 or now-int(native_tracks[id].get("last_live",0))>400:
 			native_tracks.erase(id)
 	var grid := Depth.capture(camera,player,view.size,3)
 	var detections := Depth.current_candidates(grid,Depth.body_hits(player),native_tracks,now,native_directions)
 	native_directions.clear()
 	for d in detections:
 		native_directions[d["key"]]=d["direction"]
+		var id:=int(d.get("collider_id",0))
+		if native_tracks.has(id):
+			native_tracks[id]["last_live"]=now
 	var keys: Array = []
 	if voice.button_pressed:
 		for d in detections:

@@ -104,11 +104,81 @@ static func associate(box: Array, grid: Dictionary, surface := false) -> Diction
 static func estimate(box: Array, grid: Dictionary, surface := false) -> float:
 	return float(associate(box,grid,surface).get("distance_m",-1.0))
 
+# Localized range footprints are anonymous geometry, not scene class labels.
+static func localized_regions(grid: Dictionary) -> Array:
+	var ranges: PackedFloat32Array=grid.get("ranges",PackedFloat32Array())
+	var ids: PackedInt64Array=grid.get("ids",PackedInt64Array())
+	var vertical: PackedByteArray=grid.get("vertical",PackedByteArray())
+	if ranges.size()!=COLS*ROWS or ids.size()!=ranges.size() or vertical.size()!=ranges.size():
+		return []
+	var groups: Dictionary={}
+	for y in range(ROWS):
+		for x in range(COLS):
+			var i:=y*COLS+x
+			if ids[i]==0 or ranges[i]<=.05:
+				continue
+			var id:=ids[i]
+			if not groups.has(id):
+				groups[id]={"left":x,"right":x,"top":y,"bottom":y,"distances":[],"vertical":0}
+			var g: Dictionary=groups[id]
+			g["left"]=mini(int(g["left"]),x)
+			g["right"]=maxi(int(g["right"]),x)
+			g["top"]=mini(int(g["top"]),y)
+			g["bottom"]=maxi(int(g["bottom"]),y)
+			g["distances"].append(float(ranges[i]))
+			g["vertical"]=int(g["vertical"])+int(vertical[i])
+	var regions: Array=[]
+	for id in groups:
+		var g: Dictionary=groups[id]
+		var samples: Array=g["distances"]
+		if samples.size()<3 or int(g["vertical"])<2:
+			continue
+		samples.sort()
+		var meters:=float(samples[floori((samples.size()-1)*.25)])
+		if meters>6.0:
+			continue
+		var b: Array=[float(g["left"])/COLS,float(g["top"])/ROWS,float(int(g["right"])+1)/COLS,float(int(g["bottom"])+1)/ROWS]
+		var width:=float(b[2])-float(b[0])
+		var height:=float(b[3])-float(b[1])
+		if width*height>.55 or width>.95 or height<.025:
+			continue
+		regions.append({"box":b,"collider_id":id,"distance_m":meters})
+	regions.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a["distance_m"])<float(b["distance_m"]))
+	return regions
+
+static func overlap(a: Array,b: Array) -> float:
+	if a.size()!=4 or b.size()!=4:
+		return 0.0
+	var inter:=maxf(0,minf(float(a[2]),float(b[2]))-maxf(float(a[0]),float(b[0])))*maxf(0,minf(float(a[3]),float(b[3]))-maxf(float(a[1]),float(b[1])))
+	var aa:=(float(a[2])-float(a[0]))*(float(a[3])-float(a[1]))
+	var bb:=(float(b[2])-float(b[0]))*(float(b[3])-float(b[1]))
+	return inter/maxf(.000001,aa+bb-inter)
+
+static func fallback_association(box: Array,regions: Array) -> Dictionary:
+	var best: Dictionary={}
+	var best_score:=0.0
+	var second:=0.0
+	for r in regions:
+		var score:=overlap(box,r["box"])
+		if score>best_score:
+			second=best_score
+			best_score=score
+			best=r
+		else:
+			second=maxf(second,score)
+	if best.is_empty() or best_score<.40 or best_score-second<.06:
+		return {}
+	return best
+
 static func enrich(detections: Array, grid: Dictionary) -> Array:
 	var output: Array = []
+	var regions := localized_regions(grid)
 	for item in detections:
 		var d: Dictionary = item.duplicate(true)
-		var match_result := associate(d.get("box",[]),grid, str(d.get("label","")) in ["wall","door","window","railing"])
+		var surface: bool = str(d.get("label","")) in ["wall","door","window","railing"]
+		var match_result := associate(d.get("box",[]),grid,surface)
+		if match_result.is_empty() and not surface:
+			match_result=fallback_association(d.get("box",[]),regions)
 		var distance := float(match_result.get("distance_m",-1.0))
 		d["collider_id"] = int(match_result.get("collider_id",0))
 		d["distance_m"] = snappedf(distance,.1) if distance > 0.0 else null
@@ -234,7 +304,7 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 		var closest: Dictionary = entries[floori((entries.size()-1)*.10)]
 		var distance := float(closest["distance_m"])
 		var track: Dictionary = tracks.get(id,{})
-		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=3500
+		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=15000 and now-int(track.get("last_live",track.get("seen",-10000)))<=400
 		var side_limit := 3.5 if closest["direction"]!="ahead" else 4.6
 		if not named and distance>side_limit:
 			continue

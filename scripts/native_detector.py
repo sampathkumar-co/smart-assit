@@ -76,11 +76,23 @@ def iou(a,b):
     inter = max(0,min(a[2],b[2])-max(a[0],b[0]))*max(0,min(a[3],b[3])-max(a[1],b[1]))
     return inter/max(1e-9,(a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter)
 
-def infer(session, path, labels=LABELS, threshold=.30):
+def infer(session, path, labels=LABELS, threshold=.30, roi=None):
     import numpy as np
     from PIL import Image
     with Image.open(path) as image:
         image = image.convert("RGB")
+        original_width,original_height=image.size
+        crop=None
+        if roi and len(roi)==4:
+            l,t,r,b=map(float,roi)
+            w,h=r-l,b-t
+            if w>0 and h>0:
+                pad_x=max(.07,w*.45); pad_y=max(.07,h*.45)
+                crop=(max(0,int((l-pad_x)*original_width)),max(0,int((t-pad_y)*original_height)),min(original_width,int((r+pad_x)*original_width)),min(original_height,int((b+pad_y)*original_height)))
+                if crop[2]>crop[0] and crop[3]>crop[1]:
+                    image=image.crop(crop)
+                else:
+                    crop=None
         width,height = image.size
         size=int(session.get_inputs()[0].shape[-1])
         scale = min(size/width,size/height)
@@ -90,7 +102,15 @@ def infer(session, path, labels=LABELS, threshold=.30):
         canvas.paste(image.resize((rw,rh),Image.Resampling.BILINEAR),(px,py))
         tensor = np.ascontiguousarray(np.asarray(canvas,dtype=np.float32).transpose(2,0,1)[None]/255)
     outputs = session.run(None,{session.get_inputs()[0].name:tensor})
-    return decode(outputs[0],width,height,scale,px,py,labels,threshold)
+    result=decode(outputs[0],width,height,scale,px,py,labels,threshold)
+    if crop is not None:
+        for d in result:
+            b=d["box"]
+            d["box"]=[(b[0]*width+crop[0])/original_width,(b[1]*height+crop[1])/original_height,(b[2]*width+crop[0])/original_width,(b[3]*height+crop[1])/original_height]
+            cx=(d["box"][0]+d["box"][2])/2
+            d["direction"]="left" if cx<1/3 else "right" if cx>2/3 else "ahead"
+        result=[d for d in result if iou(d["box"],roi)>.20]
+    return result
 
 def main(folder):
     folder.mkdir(parents=True,exist_ok=True)
@@ -140,6 +160,10 @@ def main(folder):
                 if campus is not None:
                     try:
                         specialized=infer(campus,path,CAMPUS_LABELS,.25)
+                        roi=request.get("roi")
+                        if roi and not any(iou(d["box"],roi)>.35 and d["label"] not in ("wall","window","railing") for d in detections+specialized):
+                            refined=infer(campus,path,CAMPUS_LABELS,.30,roi=roi)
+                            specialized.extend(d for d in refined if not any(s["label"]==d["label"] and iou(s["box"],d["box"])>.45 for s in specialized))
                         # A different label is not a duplicate. Keep each class
                         # until the live range association resolves overlap.
                         detections=[d for d in detections if not any(iou(d["box"],s["box"])>.50 and d["label"]==s["label"] for s in specialized)]+specialized

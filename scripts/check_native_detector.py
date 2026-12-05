@@ -31,3 +31,21 @@ dense[0,4+CAMPUS_LABELS.index("dustbin"),30]=.40
 kept=decode(dense,416,416,1,0,0,CAMPUS_LABELS,.25)
 assert any(d["label"]=="dustbin" for d in kept),kept
 print("Dense scene: dustbin survives class-balanced candidate limit")
+
+from PIL import Image
+from tempfile import TemporaryDirectory
+class CropSession:
+    def get_inputs(self):
+        return [type("Input",(),{"shape":[1,3,416,416],"name":"images"})()]
+    def run(self,*args):
+        value=np.zeros((1,4+len(CAMPUS_LABELS),1),dtype=np.float32)
+        value[0,:4,0]=[208,208,170,170]
+        value[0,4+CAMPUS_LABELS.index("chair"),0]=.85
+        return [value]
+with TemporaryDirectory() as temp:
+    file=Path(temp)/"frame.png"
+    Image.new("RGB",(640,480)).save(file)
+    boxes=infer(CropSession(),file,CAMPUS_LABELS,.30,roi=[.3,.3,.7,.7])
+    assert boxes and boxes[0]["label"]=="chair",boxes
+    assert abs((boxes[0]["box"][0]+boxes[0]["box"][2])/2-.5)<.01,boxes
+print("Localized ROI inference coordinate remap passed")
