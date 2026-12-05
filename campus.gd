@@ -16,6 +16,8 @@ var walker: AnimatableBody3D
 var student_animation: AnimationPlayer
 var walk_time := 0.0
 var scene_kind := "corridor"
+var moving_actors: Array[Dictionary] = []
+var stationary_actors: Array[Node3D] = []
 
 func _ready() -> void:
 	var environment := WorldEnvironment.new()
@@ -33,13 +35,14 @@ func _ready() -> void:
 	add_child(sun)
 	if scene_kind != "corridor":
 		environment.environment.background_color = Color("#a8c9e4")
-		environment.environment.ambient_light_energy = .82
-		sun.light_energy = .85
+		environment.environment.ambient_light_energy = .88
+		sun.light_energy = .95
 		match scene_kind:
 			"classroom": classroom()
 			"road": road()
 			"park": park()
 		batch_static_meshes()
+		_add_scene_motion()
 		return
 
 	var floor := StaticBody3D.new()
@@ -310,6 +313,7 @@ func add_student() -> void:
 func pedestrian(pos: Vector3, shirt: Color, skin: Color) -> void:
 	var body := StaticBody3D.new()
 	add_child(body)
+	stationary_actors.append(body)
 	body.position = pos
 	body.rotation.y = .65
 	var bounds := CapsuleShape3D.new()
@@ -351,7 +355,8 @@ func pedestrian(pos: Vector3, shirt: Color, skin: Color) -> void:
 		rounded(arm, Vector3(0,-.33,.019), Vector3(.106,.29,.114), shirt.darkened(.06))
 		rounded(arm, Vector3(0,-.485,.035), Vector3(.091,.114,.097), skin)
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(walker) or not is_instance_valid(student_animation):
+	_update_actors(delta)
+	if scene_kind != "corridor" or not is_instance_valid(walker) or not is_instance_valid(student_animation):
 		return
 	walk_time += delta
 	var phase := walk_time * .68
@@ -427,9 +432,7 @@ func road() -> void:
 				for dz in [-3.0,0.0,3.0]:
 					box(self, Vector3(x-signf(x)*1.73,y,z+dz), Vector3(.07,.82,1.6), Color("#7296aa"))
 			tree_at(Vector3(x-signf(x)*2.6,0,z+5.5))
-	road_car(Vector3(-2.15,0,-9.5), Color("#c74a38"))
-	road_car(Vector3(2.2,0,-17), Color("#4076a8"))
-	road_car(Vector3(2.2,0,1.1), Color("#d6d9d8"))
+	road_car(Vector3(3.48,0,-8.0), Color("#d6d9d8"))
 	traffic_signal(Vector3(-4.9,0,-5.9))
 	traffic_signal(Vector3(4.9,0,-2.3))
 	pedestrian(Vector3(-5.6,0,-2.4), Color("#c18048"), Color("#a8755a"))
@@ -440,8 +443,15 @@ func road() -> void:
 	for z in [-36.0,12.0]:
 		box(self, Vector3(0,.45,z), Vector3(24,.9,.2), Color("#a1b29d"), true)
 
-func road_car(pos: Vector3, paint: Color) -> void:
-	var body := StaticBody3D.new()
+func road_car(pos: Vector3, paint: Color, moving := false) -> PhysicsBody3D:
+	var body: PhysicsBody3D
+	if moving:
+		var actor := AnimatableBody3D.new()
+		actor.sync_to_physics = false
+		body = actor
+	else:
+		body = StaticBody3D.new()
+		stationary_actors.append(body)
 	add_child(body)
 	body.position = pos
 	box(body, Vector3(0,.59,0), Vector3(1.78,.65,3.9), paint)
@@ -459,6 +469,7 @@ func road_car(pos: Vector3, paint: Color) -> void:
 	bounds.size = Vector3(1.86,1.4,4.0)
 	collider(body, Vector3(0,.7,0), bounds)
 	contact_shadow(body, Vector2(2.2,4.3))
+	return body
 
 func traffic_signal(pos: Vector3) -> void:
 	box(self,pos+Vector3(0,1.35,0),Vector3(.13,2.7,.13),DARK,true)
@@ -498,3 +509,76 @@ func park() -> void:
 		box(self,Vector3(x,.35,-5),Vector3(.18,.7,32),Color("#788d64"),true)
 	for z in [-21.0,11.0]:
 		box(self,Vector3(0,.35,z),Vector3(22,.7,.18),Color("#788d64"),true)
+
+# Moving bodies are created AFTER static mesh batching: their render meshes and
+# collision shapes stay together, and are never baked into stationary scenery.
+func _add_scene_motion() -> void:
+	match scene_kind:
+		"classroom":
+			add_walking_actor(Vector3(.65,0,-1.4), Vector3(.65,0,-7.4), 1.05, .25)
+			add_walking_actor(Vector3(-.65,0,-7.8), Vector3(-.65,0,-2.4), .78, .68)
+		"road":
+			add_walking_actor(Vector3(-6.25,0,1.8), Vector3(-6.25,0,-15.0), 1.25, .15)
+			add_walking_actor(Vector3(5.5,0,-4.0), Vector3(-3.8,0,-4.0), 1.0, .25)
+			add_moving_car(Vector3(-2.15,0,8.0), Vector3(-2.15,0,-32.0), Color("#c74a38"), 5.5, .21)
+			add_moving_car(Vector3(1.1,0,-30.0), Vector3(1.1,0,8.0), Color("#4076a8"), 4.6, .45)
+		"park":
+			add_walking_actor(Vector3(.5,0,1.0), Vector3(.5,0,-15.5), 1.1, .16)
+			add_walking_actor(Vector3(-7.0,0,-6.0), Vector3(7.0,0,-6.0), .95, .25)
+
+func add_walking_actor(start: Vector3, end: Vector3, speed_mps: float, phase: float) -> void:
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
+	add_child(body)
+	body.position = start
+	var bounds := CapsuleShape3D.new()
+	bounds.radius = .24
+	bounds.height = 1.75
+	collider(body, Vector3(0,.88,0), bounds)
+	contact_shadow(body, Vector2(.72,.83))
+	var model := STUDENT.instantiate() as Node3D
+	body.add_child(model)
+	var animation := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if animation != null and animation.has_animation("Walk"):
+		animation.get_animation("Walk").loop_mode = Animation.LOOP_LINEAR
+		animation.play("Walk")
+		animation.speed_scale = speed_mps / 1.1
+	moving_actors.append({"body":body,"start":start,"end":end,"speed":speed_mps,"phase":phase,"kind":"person"})
+	_place_actor(moving_actors.back(), 0.0)
+
+func add_moving_car(start: Vector3, end: Vector3, paint: Color, speed_mps: float, phase: float) -> void:
+	var body := road_car(start, paint, true)
+	moving_actors.append({"body":body,"start":start,"end":end,"speed":speed_mps,"phase":phase,"kind":"car"})
+	_place_actor(moving_actors.back(), 0.0)
+
+func _place_actor(actor: Dictionary, delta: float) -> void:
+	var body := actor["body"] as Node3D
+	var start: Vector3 = actor["start"]
+	var end: Vector3 = actor["end"]
+	var length := start.distance_to(end)
+	var phase: float = fposmod(float(actor["phase"]) + delta * float(actor["speed"]) / maxf(length, .01), 2.0)
+	actor["phase"] = phase
+	var forward := phase < 1.0
+	var t := phase if forward else 2.0-phase
+	var target := start.lerp(end,t)
+	var direction := (end-start) if forward else (start-end)
+	body.position = target
+	var heading := atan2(direction.x,direction.z)
+	body.rotation.y = heading if delta == 0.0 else lerp_angle(body.rotation.y,heading,clampf(delta*7.0,0.0,1.0))
+
+func _update_actors(delta: float) -> void:
+	for actor in moving_actors:
+		_place_actor(actor,delta)
+
+func motion_snapshot() -> Dictionary:
+	var moving: Array = []
+	var fixed: Array = []
+	if scene_kind == "corridor" and is_instance_valid(walker):
+		moving.append({"kind":"person","position":[walker.position.x,walker.position.z]})
+	for actor in moving_actors:
+		var body := actor["body"] as Node3D
+		moving.append({"kind":actor["kind"],"position":[body.position.x,body.position.z]})
+	for body in stationary_actors:
+		if is_instance_valid(body):
+			fixed.append([body.position.x,body.position.z])
+	return {"moving":moving,"stationary":fixed}

@@ -164,8 +164,15 @@ async function main() {
       const ai = JSON.parse(window.smartAssistState());
       return sim.inspecting && sim.overlay_seq === ai.seq && sim.overlay.some(item => item.label === "person");
     });
-    const analyzed = await page.evaluate(snapshot);
+    // The JS detector may finish a newer frame between wait() and evaluate().
+    // Read the exact analyzed frame and its corresponding live detector state atomically.
+    const handle = await page.waitForFunction(()=>{
+      const sim=window.__smartAssistTelemetry, ai=JSON.parse(window.smartAssistState());
+      return sim.inspecting&&sim.analyzed_seq===ai.seq&&sim.overlay_seq===ai.seq&&sim.overlay.some(x=>x.label==="person")?{sim,ai}:false;
+    },undefined,{timeout:45000});
+    const analyzed=await handle.jsonValue();await handle.dispose();
     assert.equal(analyzed.sim.overlay.length, analyzed.ai.detections.length);
+    assert.deepEqual(analyzed.sim.overlay,analyzed.sim.analyzed_detections);
     for (const [index, box] of analyzed.sim.overlay.entries()) {
       const detection = analyzed.ai.detections[index];
       assert.equal(box.label, detection.label);
@@ -222,6 +229,16 @@ async function main() {
       await page.evaluate(s=>{window.__smartAssistRequestedScene=s;},scene);
       await wait(page,s=>window.__smartAssistTelemetry.scene===s,scene);
       await wait(page,n=>JSON.parse(window.smartAssistState()).frames>n,before,90000);
+      const first=(await page.evaluate(snapshot)).sim.motion;
+      assert.ok(first.moving.length>0,scene+" needs moving actors");
+      assert.ok(first.stationary.length>0,scene+" needs stationary actors");
+      await wait(page,initial=>{
+        const current=window.__smartAssistTelemetry.motion;
+        return current.moving.length===initial.moving.length&&current.moving.every((m,i)=>Math.hypot(m.position[0]-initial.moving[i].position[0],m.position[1]-initial.moving[i].position[1])>.025);
+      },first,30000);
+      const after=(await page.evaluate(snapshot)).sim.motion;
+      assert.deepEqual(after.stationary,first.stationary);
+      if(scene==="road")assert.ok(after.moving.some(a=>a.kind==="car"));
       await page.screenshot({path:evidence+"/environment-"+scene+".png"});
     }
     console.log("Testing real model-load failure and recovery…");

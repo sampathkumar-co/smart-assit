@@ -213,9 +213,16 @@ if(typeof window!=="undefined"){
   let assistantOn=false,commandRecognition=null,commandTimer=null,speechTimer=null,speaking=false,userSpeaking=false,autoAnnouncements=true,lastFrameAt=null,viewCurrent=false,sceneEpoch=0,actionId=0,lastIntent=null,lastCommandMicAt=-Infinity;
   const assistant={listening:false,transcript:"",reply:"",language:"en",status:"inactive",action:null};
   window.smartAssistConversationState=()=>JSON.stringify(assistant);
+  window.smartAssistToggleFullscreen=()=>{
+    if(typeof document==="undefined")return;
+    try{
+      const result=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+      result?.catch(()=>{assistant.status="Full screen requires a browser gesture; use the browser full-screen shortcut.";});
+    }catch(_){assistant.status="Browser full screen unavailable";}
+  };
   window.smartAssistConsumeAction=id=>{if(assistant.action?.id===id)assistant.action=null;};
   window.smartAssistSetViewCurrent=(value,seq)=>{viewCurrent=Boolean(value)&&seq===state.seq;};
-  window.smartAssistSceneChanged=()=>{sceneEpoch++;viewCurrent=false;lastFrameAt=null;lastIntent=null;state.detections=[];};
+  window.smartAssistSceneChanged=()=>{sceneEpoch++;viewCurrent=false;lastFrameAt=null;lastIntent=null;state.detections=[];state.seq=-1;spokenAt.clear();};
   function stopCommandMic(){
     if(commandTimer!==null){clearTimeout(commandTimer);commandTimer=null;}
     if(commandRecognition){const r=commandRecognition;commandRecognition=null;try{r.abort();}catch(_){}}
@@ -242,7 +249,7 @@ if(typeof window!=="undefined"){
       selectedLanguage=intent.lang;languageState.selected=intent.lang;languageState.message=LANGUAGES[intent.lang].confirmed;
       assistant.language=intent.lang;lastIntent=null;spokenAt.clear();assistantSpeak(LANGUAGES[intent.lang].confirmed);return;
     }
-    if(intent.type==="scene"){assistant.action={id:++actionId,scene:intent.scene};window.smartAssistSceneChanged();assistantSpeak(p.scene);return;}
+    if(intent.type==="scene"){assistant.action={id:++actionId,scene:intent.scene};assistantSpeak(p.scene);return;}
     if(intent.type==="mute"){autoAnnouncements=false;assistantSpeak(p.muted);return;}
     if(intent.type==="resume"){autoAnnouncements=true;assistantSpeak(p.resumed);return;}
     if(intent.type==="describe"||intent.type==="count"){

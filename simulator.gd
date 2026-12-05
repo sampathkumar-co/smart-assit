@@ -9,8 +9,14 @@ var voice_poll := 0.0
 var current_scene := "corridor"
 var environment_status: Label
 var scene_actions: HBoxContainer
+var scene_switching := false
+var scene_warmup := 0.0
+var side_panel: PanelContainer
+var camera_only := false
+var fullscreen_button: Button
 const Campus = preload("res://campus.gd")
-const VIEW_SIZE := Vector2i(896, 504)
+const VIEW_SIZE := Vector2i(1152, 648)
+const FULL_VIEW_SIZE := Vector2i(1280, 720)
 const BRIDGE_SIZE := Vector2i(640, 360)
 const SPAWN := Vector3(0, .015, 4)
 const INK := Color("#e6edf2")
@@ -52,6 +58,8 @@ var analyzed_angles := Vector2.ZERO
 var analyzed_seq := -1
 
 func _ready() -> void:
+	if not OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 	var base := ColorRect.new()
 	base.color = Color("#101a23")
 	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -103,17 +111,23 @@ func _ready() -> void:
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(overlay)
-	label(left, "WASD move   ·   Arrow keys look   ·   R reset", 15, MUTED)
+	label(left, "WASD move   ·   Arrows look   ·   R reset   ·   F11 full screen   ·   F camera view", 15, MUTED)
 	label(left, "Research prototype. A missed detection does not establish a clear path.", 14, MUTED)
 	scene_actions = HBoxContainer.new()
 	left.add_child(scene_actions)
 	environment_status = label(scene_actions, "Corridor", 14, MINT)
 	for item in ["corridor", "classroom", "road", "park"]:
 		button(scene_actions, str(item).capitalize(), _switch_scene.bind(str(item)))
+	fullscreen_button = Button.new()
+	fullscreen_button.text = "Full screen"
+	fullscreen_button.pressed.connect(_toggle_fullscreen)
+	scene_actions.add_child(fullscreen_button)
+	button(scene_actions, "Camera view", _toggle_camera_only)
 	conversation_status = label(left, "Voice assistant: awaiting language selection", 14, MUTED)
 	conversation_status.max_lines_visible = 2
 
 	var card := PanelContainer.new()
+	side_panel = card
 	card.custom_minimum_size.x = 276
 	card.add_theme_stylebox_override("panel", style(Color("#172632"), 12, 15))
 	columns.add_child(card)
@@ -170,6 +184,7 @@ func _ready() -> void:
 		language_status.hide()
 		conversation_status.hide()
 		scene_actions.hide()
+		view.size = Vector2i(896,504)
 
 func _language_chosen(_code: String, confirmation: String) -> void:
 	language_status.text = confirmation
@@ -180,16 +195,24 @@ func _language_chosen(_code: String, confirmation: String) -> void:
 		conversation_status.text = "Native preview: use Web for conversational AI."
 
 func _switch_scene(kind: String) -> void:
-	if kind not in ["corridor", "classroom", "road", "park"] or kind == current_scene:
+	if kind not in ["corridor", "classroom", "road", "park"] or kind == current_scene or scene_switching:
 		return
 	if is_instance_valid(language_picker) and language_picker.visible:
 		return
-	var restart := active
+	scene_switching = true
+	_perform_scene_switch.call_deferred(kind)
+
+func _perform_scene_switch(kind: String) -> void:
+	# Keep the loaded detector, selected language and recognition session alive.
+	# Invalidate the old inference epoch before changing the camera.
 	if web != null:
 		web.smartAssistSceneChanged()
-	if active:
-		_stop_ai()
-	# Remove the old world from the viewport before constructing the next.
+	pending = false
+	timer = 0.0
+	elapsed = 0.0
+	_clear_analysis()
+	inspect_frame.set_pressed_no_signal(false)
+	result.text = "Waiting for a new camera frame..."
 	view.remove_child(campus)
 	campus.queue_free()
 	campus = Campus.new()
@@ -198,8 +221,33 @@ func _switch_scene(kind: String) -> void:
 	current_scene = kind
 	environment_status.text = kind.capitalize()
 	_build_player()
-	if restart:
+	scene_warmup = .35
+	scene_switching = false
+	if web != null and not active:
 		_start_ai()
+
+func _toggle_fullscreen() -> void:
+	if OS.has_feature("web") and web != null:
+		web.smartAssistToggleFullscreen()
+	elif DisplayServer.get_name() != "headless":
+		var mode := DisplayServer.window_get_mode()
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func _toggle_camera_only() -> void:
+	camera_only = not camera_only
+	side_panel.visible = not camera_only
+	view.size = FULL_VIEW_SIZE if camera_only else VIEW_SIZE
+	analyzed_texture = null
+	_clear_analysis()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11:
+			_toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F and (language_picker == null or not language_picker.visible):
+			_toggle_camera_only()
+			get_viewport().set_input_as_handled()
 
 func style(color: Color, radius: int, padding: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -254,16 +302,16 @@ func _build_player() -> void:
 	player.add_child(body)
 	camera = Camera3D.new()
 	camera.position.y = 1.62
-	camera.fov = 65
+	camera.fov = 72 if current_scene in ["road","park"] else 65
 	camera.near = .12
-	camera.far = 35
+	camera.far = 65
 	player.add_child(camera)
 	camera.current = true
 	_reset()
 
 func _reset() -> void:
 	player.position = Vector3(-5.5,.015,4) if current_scene == "road" else SPAWN
-	player.rotation = Vector3.ZERO
+	player.rotation = Vector3(0,-.28,0) if current_scene == "road" else Vector3.ZERO
 	player.velocity = Vector3.ZERO
 	pitch = 0.0
 	camera.rotation.x = 0.0
@@ -272,6 +320,8 @@ func _reset() -> void:
 	last_seq = seq
 
 func _physics_process(delta: float) -> void:
+	if scene_switching:
+		return
 	if is_instance_valid(language_picker) and language_picker.visible:
 		return
 	if not is_instance_valid(player):
@@ -302,7 +352,10 @@ func _show_analyzed_frame() -> void:
 		analyzed_texture = ImageTexture.create_from_image(analyzed_image)
 		analyzed_preview.texture = analyzed_texture
 	else:
-		analyzed_texture.update(analyzed_image)
+		if analyzed_texture.get_size() != analyzed_image.get_size():
+			analyzed_texture.set_image(analyzed_image)
+		else:
+			analyzed_texture.update(analyzed_image)
 	analyzed_preview.show()
 	overlay.call("set_detections", analyzed_detections)
 
@@ -358,6 +411,10 @@ func _capture_matches_camera() -> bool:
 	return analyzed_seq >= 0 and player.position.distance_to(analyzed_position) < .17 and Vector2(player.rotation.y, pitch).distance_to(analyzed_angles) < .09
 
 func _process(delta: float) -> void:
+	if scene_switching:
+		return
+	if scene_warmup > 0.0:
+		scene_warmup = maxf(0.0,scene_warmup-delta)
 	if web != null and not smoke:
 		voice_poll += delta
 		if voice_poll >= .15:
@@ -369,6 +426,8 @@ func _process(delta: float) -> void:
 				if action is Dictionary:
 					web.smartAssistConsumeAction(int(action.get("id", 0)))
 					_switch_scene(str(action.get("scene", "")))
+					if scene_switching:
+						return
 				var code := str(dialogue.get("language", "en"))
 				if is_instance_valid(language_picker) and not language_picker.visible:
 					language_status.text = "Language: " + str({"en":"English", "te":"Telugu", "hi":"Hindi"}.get(code, code))
@@ -377,6 +436,8 @@ func _process(delta: float) -> void:
 		var requested_scene := str(web.smartAssistSmokeSceneRequest())
 		if not requested_scene.is_empty():
 			_switch_scene(requested_scene)
+			if scene_switching:
+				return
 		smoke_timer += delta
 		if smoke_timer >= .1:
 			smoke_timer = 0.0
@@ -387,6 +448,9 @@ func _process(delta: float) -> void:
 				walker = walker_node.position
 			web.smartAssistTelemetry(JSON.stringify({
 				"scene": current_scene,
+				"motion": campus.call("motion_snapshot"),
+				"analyzed_seq": analyzed_seq,
+				"analyzed_detections": analyzed_detections,
 				"pose": [player.position.x, player.position.y, player.position.z, player.rotation.y, pitch],
 				"collisions": player.get_slide_collision_count(),
 				"first_contact": first_contact,
@@ -443,7 +507,7 @@ func _process(delta: float) -> void:
 		_stop_ai()
 		status.text = "Inference timed out. Select Start AI to retry."
 		return
-	if timer < period or pending or not state.get("ready", false) or state.get("busy", false):
+	if scene_switching or scene_warmup > 0.0 or timer < period or pending or not state.get("ready", false) or state.get("busy", false):
 		return
 	timer = 0.0
 	elapsed = 0.0

@@ -135,3 +135,12 @@ test("voice dialogue resumes microphone with newly selected locale and handles s
  window.smartAssistConsumeAction(state.action.id);assert.equal(JSON.parse(window.smartAssistConversationState()).action,null);
  window.smartAssistStopConversation();
 });
+
+test("scene changes discard an in-flight old frame without reloading the model or disabling AI",async()=>{
+ const h=harness();await start(h);await h.window.smartAssistSubmit("fixture",1);
+ let release;h.delay(new Promise(r=>release=r));
+ const p=h.window.smartAssistSubmit("fixture",2);await h.flush();
+ h.window.smartAssistSceneChanged();assert.equal(h.state().ready,true);assert.equal(h.state().seq,-1);assert.equal(h.state().detections.length,0);
+ release();await p;assert.equal(h.state().seq,-1);assert.equal(h.state().busy,false);
+ h.delay(null);await h.window.smartAssistSubmit("fixture",3);assert.equal(h.state().seq,3);assert.equal(h.state().frames,2);
+});
