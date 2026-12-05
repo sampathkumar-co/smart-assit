@@ -444,6 +444,11 @@
       "ahead": "railing detected ahead.",
       "left": "railing detected on your left.",
       "right": "railing detected on your right."
+    },
+    "unidentified obstacle": {
+      "ahead": "unidentified obstacle detected ahead.",
+      "left": "unidentified obstacle detected on your left.",
+      "right": "unidentified obstacle detected on your right."
     }
   },
   "te": {
@@ -891,6 +896,11 @@
       "ahead": "మీ ముందు రైలింగ్ గుర్తించబడింది.",
       "left": "మీ ఎడమ వైపు రైలింగ్ గుర్తించబడింది.",
       "right": "మీ కుడి వైపు రైలింగ్ గుర్తించబడింది."
+    },
+    "unidentified obstacle": {
+      "ahead": "మీ ముందు గుర్తు తెలియని అడ్డంకి గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు గుర్తు తెలియని అడ్డంకి గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు గుర్తు తెలియని అడ్డంకి గుర్తించబడింది."
     }
   },
   "hi": {
@@ -1338,6 +1348,11 @@
       "ahead": "आपके सामने रेलिंग का पता चला है।",
       "left": "आपके बाईं ओर रेलिंग का पता चला है।",
       "right": "आपके दाईं ओर रेलिंग का पता चला है।"
+    },
+    "unidentified obstacle": {
+      "ahead": "आपके सामने अज्ञात बाधा का पता चला है।",
+      "left": "आपके बाईं ओर अज्ञात बाधा का पता चला है।",
+      "right": "आपके दाईं ओर अज्ञात बाधा का पता चला है।"
     }
   }
 }

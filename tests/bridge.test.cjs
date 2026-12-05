@@ -168,3 +168,9 @@ test("deferred speech waits for matching depth result and rejects stale frames",
  assert.match(h.spoken.at(-1),/2.5 meters/);
  assert.equal(h.window.smartAssistAcceptDepth(1,JSON.stringify(data),true),false);
 });
+
+test("nearest measured obstacle outranks farther central and unmeasured detections",()=>{
+ const m={exports:{}};new Function("module",source)(m);
+ const ds=[{label:"person",direction:"ahead",score:.95,distance_m:7},{label:"chair",direction:"left",score:.55,distance_m:.8},{label:"car",direction:"ahead",score:.99,distance_m:null}];
+ assert.equal(m.exports.prioritize(ds)[0].label,"chair");
+});

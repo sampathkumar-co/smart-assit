@@ -76,7 +76,10 @@ var analyzed_seq := -1
 
 func _ready() -> void:
 	if not OS.has_feature("web") and DisplayServer.get_name() != "headless":
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+		var mode := DisplayServer.window_get_mode()
+		if mode != DisplayServer.WINDOW_MODE_FULLSCREEN and mode != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+		period = .5
 	var base := ColorRect.new()
 	base.color = Color("#101a23")
 	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -251,6 +254,10 @@ func _perform_scene_switch(kind: String) -> void:
 	scene_switching = false
 	native_spoken.clear()
 	native_last_distance.clear()
+	last_native_speech = -10000
+	if web == null:
+		native_speech_id += 1
+		_native_write("speech.json",{"id":native_speech_id,"text":""})
 	if not active:
 		_start_ai()
 
@@ -396,6 +403,14 @@ func _reset() -> void:
 	pitch = 0.0
 	camera.rotation.x = 0.0
 	_clear_analysis()
+	pending = false
+	if web != null:
+		web.smartAssistSceneChanged()
+	else:
+		native_speech_id += 1
+		_native_write("speech.json",{"id":native_speech_id,"text":""})
+	native_spoken.clear()
+	native_last_distance.clear()
 	first_contact.clear()
 	last_seq = seq
 
@@ -451,6 +466,9 @@ func _set_voice(value: bool) -> void:
 	if web != null:
 		web.smartAssistSetVoice(value)
 		_refresh_voice()
+	elif not value:
+		native_speech_id += 1
+		_native_write("speech.json",{"id":native_speech_id,"text":""})
 
 func _refresh_voice(state: Dictionary = {}) -> void:
 	if state.is_empty():
@@ -589,14 +607,19 @@ func _process(delta: float) -> void:
 				_show_analyzed_frame()
 			elif _capture_matches_camera():
 				overlay.call("set_detections", detections)
+			var speech_candidates := detections.duplicate()
+			if web == null:
+				var proximity := Depth.near_obstacle(capture_depth,detections)
+				if not proximity.is_empty():
+					speech_candidates.append(proximity)
 			var lines: PackedStringArray = []
-			for item in detections.slice(0, 3):
+			for item in Depth.rank(speech_candidates).slice(0, 3):
 				var meters: Variant = item.get("distance_m")
 				var range_text := "%.1f m" % float(meters) if meters != null else "range unavailable"
 				lines.append("%s  ·  %s  ·  %s" % [item["label"], item["direction"], range_text])
 			result.text = "\n".join(lines) if not lines.is_empty() else "No confident detections."
-			if web == null and Time.get_ticks_msec()-capture_time_ms <= 2500:
-				_native_announce(detections)
+			if web == null and Time.get_ticks_msec()-capture_time_ms <= 1800 and submitted_image != null and player.position.distance_to(capture_position) < 1.2 and Vector2(player.rotation.y,pitch).distance_to(capture_angles) < .45:
+				_native_announce(speech_candidates)
 	if pending and elapsed > 30.0:
 		_stop_ai()
 		status.text = "Inference timed out. Select Start AI to retry."
@@ -679,49 +702,38 @@ func _native_announce(detections: Array) -> void:
 	if not voice.button_pressed or detections.is_empty():
 		return
 	var now := Time.get_ticks_msec()
-	if now-last_native_speech < 2200:
-		return
-	var ordered := detections.duplicate()
-	ordered.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
-		if (a.get("direction") == "ahead") != (b.get("direction") == "ahead"):
-			return a.get("direction") == "ahead"
-		var da: Variant = a.get("distance_m")
-		var db: Variant = b.get("distance_m")
-		if da != null and db != null and absf(float(da)-float(db)) > .1:
-			return float(da) < float(db)
-		if (da == null) != (db == null):
-			return da != null
-		return float(a.get("score",0)) > float(b.get("score",0)))
-	var messages: Array[String] = []
+	var ordered := Depth.rank(detections)
 	var lang: Dictionary = native_phrases.get(selected_language,{})
 	for detection in ordered:
 		var label_name := str(detection.get("label",""))
 		var direction := str(detection.get("direction","ahead"))
 		var key := label_name + ":" + direction
 		var meters: Variant = detection.get("distance_m")
-		var changed := meters != null and native_last_distance.has(key) and absf(float(meters)-float(native_last_distance[key])) >= 1.0
-		if now-int(native_spoken.get(key,-10000)) < 6500 and not changed:
+		var near := meters != null and float(meters) <= 3.0
+		var urgent := meters != null and float(meters) <= 1.5
+		var changed := meters != null and native_last_distance.has(key) and absf(float(meters)-float(native_last_distance[key])) >= (.4 if near else 1.0)
+		var new_object := not native_spoken.has(key)
+		var previous := int(native_spoken.get(key,-10000))
+		if now-last_native_speech < (900 if urgent and (new_object or changed) else (1500 if near else 2800)):
+			continue
+		if now-previous < (2400 if urgent else (4000 if near else 8000)) and not changed:
 			continue
 		var label_phrases: Dictionary = lang.get(label_name,{})
 		var phrase := str(label_phrases.get(direction,""))
 		if phrase.is_empty():
 			continue
 		if meters != null:
-			var spoken_range := "%.1f" % (roundf(float(meters)*2.0)/2.0 if float(meters) >= 1.0 else float(meters))
+			var spoken_range := "%.1f" % (roundf(float(meters)*2.0)/2.0 if float(meters) >= 3.0 else float(meters))
 			match selected_language:
-				"te": phrase += " సుమారు " + spoken_range + " మీటర్ల దూరంలో ఉంది."
-				"hi": phrase += " लगभग " + spoken_range + " मीटर की दूरी पर है।"
-				_: phrase += " About " + spoken_range + " meters away."
+				"te": phrase = phrase.trim_suffix(" గుర్తించబడింది.") + ", " + spoken_range + " మీటర్ల దూరంలో."
+				"hi": phrase = phrase.trim_suffix(" का पता चला है।") + ", " + spoken_range + " मीटर दूर।"
+				_: phrase = label_name + (" ahead" if direction=="ahead" else " on your "+direction) + ", " + spoken_range + " meters away."
 			native_last_distance[key] = float(meters)
-		messages.append(phrase)
 		native_spoken[key] = now
-		if messages.size() >= 2:
-			break
-	if messages.is_empty():
+		last_native_speech = now
+		native_speech_id += 1
+		_native_write("speech.json",{"id":native_speech_id,"language":selected_language,"text":phrase})
 		return
-	last_native_speech = now
-	native_speech_id += 1
-	_native_write("speech.json",{"id":native_speech_id,"language":selected_language,"text":" ".join(messages)})
 
 func _stop_native() -> void:
 	if native_pid > 0 and OS.is_process_running(native_pid):

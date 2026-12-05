@@ -117,6 +117,8 @@ def main(folder):
             if item is None:
                 return
             try:
+                if time.monotonic()-item["queued_at"] > 1.5:
+                    continue
                 speak(item["text"],item["language"])
             except Exception:
                 pass
@@ -135,7 +137,7 @@ def main(folder):
                 pass
             if say.get("text"):
                 try:
-                    speech_queue.put_nowait(say)
+                    speech_queue.put_nowait({**say,"queued_at":time.monotonic()})
                 except queue.Full:
                     pass
         request=read_json(folder/"request.json")

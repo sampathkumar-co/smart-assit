@@ -75,8 +75,8 @@ function announce(d,lang="en"){
  return name+(lang==="te"?" సుమారు "+n+" మీటర్ల దూరంలో ఉంది.":lang==="hi"?" लगभग "+n+" मीटर की दूरी पर है।":" About "+n+" meters away.");
 }
 function prioritize(detections){
- return [...detections].sort((a,b)=>Number(b.direction==="ahead")-Number(a.direction==="ahead")||
-   (Number.isFinite(a.distance_m)?a.distance_m:Infinity)-(Number.isFinite(b.distance_m)?b.distance_m:Infinity)||b.score-a.score);
+ return [...detections].sort((a,b)=>(Number.isFinite(a.distance_m)?a.distance_m:Infinity)-(Number.isFinite(b.distance_m)?b.distance_m:Infinity)||
+   Number(b.direction==="ahead")-Number(a.direction==="ahead")||b.score-a.score);
 }
 
 const TALK={
@@ -125,7 +125,7 @@ function describeScene(detections,intent,lang){
  return [...new Set(prioritize(d).map(x=>announce(x,lang)))].slice(0,4).join(" ");
 }
 
-if(typeof module!=="undefined") module.exports={decode,direction,iou,announce,LABELS,parseLanguage,LANGUAGES,intentFor,describeScene};
+if(typeof module!=="undefined") module.exports={decode,direction,iou,announce,LABELS,parseLanguage,LANGUAGES,intentFor,describeScene,prioritize};
 if(typeof window!=="undefined"){
   const state={status:"AI not started",ready:false,busy:false,error:false,seq:-1,detections:[],frames:0,latencyMs:null,voiceEnabled:true,voiceAvailable:"speechSynthesis" in window,voiceStatus:"On"};
   let session=null,loading=null,enabled=false,generation=0,lastVoice=-Infinity;
