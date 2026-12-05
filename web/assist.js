@@ -210,11 +210,11 @@ if(typeof window!=="undefined"){
   };
 
 
-  let assistantOn=false,commandRecognition=null,commandTimer=null,speechTimer=null,speaking=false,userSpeaking=false,autoAnnouncements=true,lastFrameAt=null,viewCurrent=false,sceneEpoch=0,actionId=0,lastIntent=null;
+  let assistantOn=false,commandRecognition=null,commandTimer=null,speechTimer=null,speaking=false,userSpeaking=false,autoAnnouncements=true,lastFrameAt=null,viewCurrent=false,sceneEpoch=0,actionId=0,lastIntent=null,lastCommandMicAt=-Infinity;
   const assistant={listening:false,transcript:"",reply:"",language:"en",status:"inactive",action:null};
   window.smartAssistConversationState=()=>JSON.stringify(assistant);
   window.smartAssistConsumeAction=id=>{if(assistant.action?.id===id)assistant.action=null;};
-  window.smartAssistSetViewCurrent=value=>{viewCurrent=Boolean(value);};
+  window.smartAssistSetViewCurrent=(value,seq)=>{viewCurrent=Boolean(value)&&seq===state.seq;};
   window.smartAssistSceneChanged=()=>{sceneEpoch++;viewCurrent=false;lastFrameAt=null;lastIntent=null;state.detections=[];};
   function stopCommandMic(){
     if(commandTimer!==null){clearTimeout(commandTimer);commandTimer=null;}
@@ -257,7 +257,7 @@ if(typeof window!=="undefined"){
     const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!Recognition){assistant.status="Voice recognition unavailable";return;}
     const r=new Recognition();commandRecognition=r;r.lang=LANGUAGES[selectedLanguage].locale;r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
-    assistant.status="Listening";assistant.listening=true;
+    assistant.status="Listening";assistant.listening=true;lastCommandMicAt=Date.now();
     r.onspeechstart=()=>{if(commandRecognition===r)userSpeaking=true;};
     r.onresult=e=>{if(commandRecognition!==r)return;const text=e.results[e.resultIndex]?.[0]?.transcript;if(text)handleCommand(text);};
     r.onerror=e=>{if(commandRecognition!==r)return;assistant.status=e.error;if(["not-allowed","service-not-allowed","audio-capture","network"].includes(e.error))activationNeeded=true;};
@@ -273,7 +273,7 @@ if(typeof window!=="undefined"){
 
   function say(message,force=false){
     if(!enabled||!state.voiceEnabled||!state.voiceAvailable)return;
-    if(assistantOn&&((!autoAnnouncements&&!force)||speaking||userSpeaking))return;
+    if(assistantOn&&((!autoAnnouncements&&!force)||speaking||userSpeaking||(!force&&Date.now()-lastCommandMicAt<2500)))return;
     const now=Date.now();
     if(!force&&(now-lastVoice<3500||(now-(spokenAt.get(message)??-Infinity)<10000)))return;
     lastVoice=now;spokenAt.set(message,now);
@@ -302,6 +302,7 @@ if(typeof window!=="undefined"){
     return loading;
   }
   window.smartAssistSmokeMode=()=>window.__smartAssistSmoke===true;
+  window.smartAssistSmokeSceneRequest=()=>{if(!window.smartAssistSmokeMode())return '';const scene=window.__smartAssistRequestedScene||'';window.__smartAssistRequestedScene='';return scene;};
   window.smartAssistTelemetry=value=>{
     if(window.smartAssistSmokeMode())window.__smartAssistTelemetry=JSON.parse(value);
   };

@@ -108,3 +108,30 @@ test("conversation intents and grounded localized replies",()=>{
  assert.match(describeScene(ds,intentFor("how many people"),"en"),/^1 matching/);
  assert.match(describeScene([],intentFor("what is ahead"),"en"),/does not mean/);
 });
+
+test("voice dialogue resumes microphone with newly selected locale and handles scene commands",()=>{
+ const requests=[], recognizers=[], timers=new Map();let nextId=0;
+ class Recognition{constructor(){recognizers.push(this);}start(){this.started=true;}abort(){this.aborted=true;}}
+ class Utterance{constructor(text){this.text=text;}}
+ const speechSynthesis={cancel(){},speak(u){requests.push(u);},getVoices(){return [];}};
+ const window={SpeechRecognition:Recognition,speechSynthesis,addEventListener(){}};
+ const set=(fn,ms)=>{timers.set(++nextId,{fn,ms});return nextId;};
+ const clear=id=>timers.delete(id);
+ const runNext=()=>{const entry=[...timers.entries()].sort((a,b)=>a[1].ms-b[1].ms)[0];assert.ok(entry);timers.delete(entry[0]);entry[1].fn();};
+ new Function("window","speechSynthesis","SpeechSynthesisUtterance","setTimeout","clearTimeout","module",source)(window,speechSynthesis,Utterance,set,clear,undefined);
+ window.smartAssistSelectLanguage("en");
+ window.smartAssistStartConversation();
+ requests.at(-1).onend();runNext();
+ assert.equal(recognizers.at(-1).lang,"en-IN");
+ recognizers.at(-1).onresult({resultIndex:0,results:[[{transcript:"switch to Hindi"}]]});
+ assert.equal(requests.at(-1).lang,"hi-IN");assert.match(requests.at(-1).text,/हिंदी/);
+ requests.at(-1).onend();runNext();assert.equal(recognizers.at(-1).lang,"hi-IN");
+ recognizers.at(-1).onresult({resultIndex:0,results:[[{transcript:"सामने क्या है"}]]});
+ assert.match(requests.at(-1).text,/कैमरा/);
+ requests.at(-1).onend();runNext();
+ recognizers.at(-1).onresult({resultIndex:0,results:[[{transcript:"कक्षा खोलो"}]]});
+ const state=JSON.parse(window.smartAssistConversationState());
+ assert.equal(state.action.scene,"classroom");assert.equal(requests.at(-1).lang,"hi-IN");
+ window.smartAssistConsumeAction(state.action.id);assert.equal(JSON.parse(window.smartAssistConversationState()).action,null);
+ window.smartAssistStopConversation();
+});

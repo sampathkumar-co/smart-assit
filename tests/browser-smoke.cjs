@@ -215,6 +215,15 @@ async function main() {
     await wait(page, () => document.querySelector("canvas").getBoundingClientRect().width <= 960);
     await page.screenshot({ path: evidence + "/compact.png" });
 
+    // Validate all new environments in the actual exported Godot runtime.
+    await page.setViewportSize({width:1100,height:650});
+    for(const scene of ["classroom","road","park","corridor"]){
+      const before=(await page.evaluate(snapshot)).ai.frames;
+      await page.evaluate(s=>{window.__smartAssistRequestedScene=s;},scene);
+      await wait(page,s=>window.__smartAssistTelemetry.scene===s,scene);
+      await wait(page,n=>JSON.parse(window.smartAssistState()).frames>n,before,90000);
+      await page.screenshot({path:evidence+"/environment-"+scene+".png"});
+    }
     console.log("Testing real model-load failure and recovery…");
     const recoveryPage = await browser.newPage({ viewport: { width: 1100, height: 650 } });
     const recoveryErrors = trackErrors(recoveryPage);

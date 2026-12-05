@@ -47,6 +47,9 @@ var period := 1.0
 var pitch := 0.0
 var capture_position := Vector3.ZERO
 var capture_angles := Vector2.ZERO
+var analyzed_position := Vector3.ZERO
+var analyzed_angles := Vector2.ZERO
+var analyzed_seq := -1
 
 func _ready() -> void:
 	var base := ColorRect.new()
@@ -309,6 +312,7 @@ func _clear_analysis() -> void:
 	submitted_image = null
 	analyzed_image = null
 	analyzed_detections = []
+	analyzed_seq = -1
 
 func _set_voice(value: bool) -> void:
 	if web != null:
@@ -351,7 +355,7 @@ func _stop_ai() -> void:
 	_clear_analysis()
 
 func _capture_matches_camera() -> bool:
-	return player.position.distance_to(capture_position) < .17 and Vector2(player.rotation.y, pitch).distance_to(capture_angles) < .09
+	return analyzed_seq >= 0 and player.position.distance_to(analyzed_position) < .17 and Vector2(player.rotation.y, pitch).distance_to(analyzed_angles) < .09
 
 func _process(delta: float) -> void:
 	if web != null and not smoke:
@@ -368,14 +372,21 @@ func _process(delta: float) -> void:
 				var code := str(dialogue.get("language", "en"))
 				if is_instance_valid(language_picker) and not language_picker.visible:
 					language_status.text = "Language: " + str({"en":"English", "te":"Telugu", "hi":"Hindi"}.get(code, code))
-			web.smartAssistSetViewCurrent(active and analyzed_image != null and _capture_matches_camera())
+			web.smartAssistSetViewCurrent(active and analyzed_image != null and _capture_matches_camera(), analyzed_seq)
 	if smoke:
+		var requested_scene := str(web.smartAssistSmokeSceneRequest())
+		if not requested_scene.is_empty():
+			_switch_scene(requested_scene)
 		smoke_timer += delta
 		if smoke_timer >= .1:
 			smoke_timer = 0.0
 			var viewport_rect: Rect2 = overlay.get_global_rect()
-			var walker: Vector3 = campus.get("walker").position
+			var walker := Vector3.ZERO
+			var walker_node: Variant = campus.get("walker")
+			if is_instance_valid(walker_node):
+				walker = walker_node.position
 			web.smartAssistTelemetry(JSON.stringify({
+				"scene": current_scene,
 				"pose": [player.position.x, player.position.y, player.position.z, player.rotation.y, pitch],
 				"collisions": player.get_slide_collision_count(),
 				"first_contact": first_contact,
@@ -416,6 +427,9 @@ func _process(delta: float) -> void:
 			last_seq = received
 			var detections: Array = state.get("detections", [])
 			analyzed_image = submitted_image
+			analyzed_position = capture_position
+			analyzed_angles = capture_angles
+			analyzed_seq = received
 			analyzed_detections = detections
 			if inspect_frame.button_pressed and analyzed_image != null:
 				_show_analyzed_frame()
