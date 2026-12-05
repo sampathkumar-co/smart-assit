@@ -36,6 +36,8 @@ func _make_world(kind: String) -> void:
 	world.set("training_mode",true)
 	viewport.add_child(world)
 	world.set_physics_process(false)
+	for animation in world.find_children("*","AnimationPlayer",true,false):
+		animation.pause()
 	roots.clear()
 	mesh_records.clear()
 	label_records.clear()
@@ -96,27 +98,47 @@ func _run() -> void:
 	for split_index in range(3):
 		var split: String=splits[split_index]
 		rng.seed=72311+split_index*100003
-		var count:=per_split if split_index==0 else maxi(24,per_split/4)
+		var count:=per_split if split_index==0 else maxi(192,per_split/4)
 		for kind in kinds:
 			_make_world(kind)
 			var env:=world.get_child(0) as WorldEnvironment
 			var sun:=world.get_child(1) as DirectionalLight3D
+			var by_class: Dictionary = {}
+			for candidate in roots:
+				var name := str(candidate.get_meta("train_label"))
+				if not by_class.has(name):
+					by_class[name] = []
+				by_class[name].append(candidate)
+			var names: Array = by_class.keys()
 			for i in range(ceili(float(count)/4)):
-				var target:=roots[i%roots.size()]
+				var choices: Array = by_class[names[i%names.size()]]
+				var target: Node3D = choices[rng.randi_range(0,choices.size()-1)]
+				# Move actors between shots deterministically; freeze them for each RGB/mask pair.
+				world.call("_physics_process",rng.randf_range(.1,1.4))
 				var label_name:=str(target.get_meta("train_label"))
 				var center:=target.global_position
 				var height:=1.0
 				if label_name in ["car","truck","bus","wall","blackboard","window","tree","pole","traffic light"]:
 					height=1.5
-				if target is MeshInstance3D:
+				if target is MeshInstance3D or label_name=="window":
 					center=target.global_position
 				else:
 					center.y+=height
+				if label_name in ["chair","dustbin","bench","desk"]:
+					center.y=target.global_position.y+.55
+				elif label_name=="traffic light":
+					center.y=target.global_position.y+1.65
 				var angle:=rng.randf_range(-PI,PI)
 				var distance:=rng.randf_range(2.2,9.0) if kind=="road" or kind=="park" else rng.randf_range(1.6,5.5)
 				if label_name in ["truck","bus"]:
 					distance=rng.randf_range(6.0,12.0)
+				elif label_name=="book":
+					distance=rng.randf_range(.75,1.7)
+				elif label_name in ["dustbin","bicycle","motorcycle"]:
+					distance=rng.randf_range(2.0,4.3)
 				var pos:=Vector3(center.x+sin(angle)*distance,rng.randf_range(1.25,1.9),center.z+cos(angle)*distance)
+				if label_name=="book":
+					pos.y=rng.randf_range(1.55,1.9)
 				if kind=="corridor":
 					pos.x=clampf(pos.x,-2.9,2.9)
 					pos.z=clampf(pos.z,-14.0,6.0)

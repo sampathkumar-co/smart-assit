@@ -13,6 +13,9 @@ on:
         default: '20'
 permissions:
   contents: read
+concurrency:
+  group: campus-training-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   training:
     runs-on: ubuntu-latest

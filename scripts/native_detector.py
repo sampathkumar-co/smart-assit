@@ -147,10 +147,14 @@ def main(folder):
             try:
                 detections=infer(session,path)
                 if campus is not None:
-                    specialized=infer(campus,path,CAMPUS_LABELS,.30)
-                    # Prefer simulator-specialized detections in covered classes; retain COCO-only categories.
-                    detections=[d for d in detections if not any(iou(d["box"],s["box"])>.50 for s in specialized)]+specialized
-                    detections=sorted(detections,key=lambda d:d["score"],reverse=True)[:40]
+                    try:
+                        specialized=infer(campus,path,CAMPUS_LABELS,.30)
+                        # Retain unrelated COCO classes and do not suppress a person with a wall.
+                        detections=[d for d in detections if not any(iou(d["box"],s["box"])>.50 and (d["label"]==s["label"] or s["label"] not in ("wall","window","door","railing")) for s in specialized)]+specialized
+                        detections=sorted(detections,key=lambda d:d["score"],reverse=True)[:40]
+                    except Exception as exc:
+                        print("Campus inference failed; retaining COCO baseline:",exc,flush=True)
+                        campus=None
                 publish(seq=last,busy=False,frames=state["frames"]+1,detections=detections,
                         status="Native AI · "+("COCO + trained campus" if campus else "COCO baseline"),latencyMs=round((time.perf_counter()-begin)*1000))
             except Exception as exc:
