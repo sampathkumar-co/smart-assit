@@ -245,7 +245,7 @@ static func rank(detections: Array) -> Array:
 	return ordered
 
 # Forward low-height range fan, independent of image inference.
-static func body_hits(player: CollisionObject3D) -> Array:
+static func body_hits(player: CollisionObject3D, wide := false, road := false) -> Array:
 	var hits: Array = []
 	var world := player.get_world_3d()
 	if world==null:
@@ -254,12 +254,14 @@ static func body_hits(player: CollisionObject3D) -> Array:
 	var excluded: Array[RID] = [player.get_rid()]
 	query.exclude=excluded
 	var space := world.direct_space_state
+	var steps:=48 if wide else 35
+	var reach:=18.0 if road else 5.5
 	for height in [.13,.30,.55,.85,1.25,1.60]:
-		for i in range(-35,36):
+		for i in range(-steps,steps+1):
 			var angle := float(i)*PI/72.0
 			var direction := -player.global_transform.basis.z.rotated(Vector3.UP,angle)
 			query.from=player.global_position+Vector3.UP*float(height)
-			query.to=query.from+direction*5.5
+			query.to=query.from+direction*reach
 			var hit := space.intersect_ray(query)
 			if hit.is_empty():
 				continue
@@ -272,7 +274,7 @@ static func body_hits(player: CollisionObject3D) -> Array:
 			hits.append({"collider_id":rid.get_id(),"distance_m":query.from.distance_to(point),"direction":side,"angle":angle,"body":true})
 	return hits
 
-static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary, now: int, previous: Dictionary = {}) -> Array:
+static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary, now: int, previous: Dictionary = {}, road := false) -> Array:
 	var groups: Dictionary = {}
 	var ranges: PackedFloat32Array = grid.get("ranges",PackedFloat32Array())
 	var ids: PackedInt64Array = grid.get("ids",PackedInt64Array())
@@ -306,10 +308,14 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 		var track: Dictionary = tracks.get(id,{})
 		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=15000 and now-int(track.get("last_live",track.get("seen",-10000)))<=400
 		var side_limit := 3.5 if closest["direction"]!="ahead" else 4.6
-		if not named and distance>side_limit:
-			continue
-		if named and distance>6.0:
-			continue
+		if road:
+			if distance>18.0:
+				continue
+		else:
+			if not named and distance>side_limit:
+				continue
+			if named and distance>6.0:
+				continue
 		var votes := {"left":0,"ahead":0,"right":0}
 		for entry in entries:
 			if float(entry["distance_m"])<=distance+.35:

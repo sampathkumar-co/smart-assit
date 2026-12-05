@@ -3,6 +3,13 @@ extends Control
 const Overlay = preload("res://overlay.gd")
 const Depth = preload("res://simulator_depth.gd")
 const AlertPolicy = preload("res://alert_policy.gd")
+const Surround = preload("res://surround_vision.gd")
+const Traffic = preload("res://traffic_motion.gd")
+var side_views: Dictionary = {}
+var side_preview: Dictionary = {}
+var scan_cursor := 0
+var capture_sector := 0
+var traffic_memory: Dictionary = {}
 var live_timer := 0.0
 var native_directions: Dictionary = {}
 var native_roi_cursor := 0
@@ -254,6 +261,7 @@ func _perform_scene_switch(kind: String) -> void:
 	_clear_analysis()
 	inspect_frame.set_pressed_no_signal(false)
 	result.text = "Waiting for a new camera frame..."
+	_clear_side_views()
 	view.remove_child(campus)
 	campus.queue_free()
 	campus = Campus.new()
@@ -291,6 +299,7 @@ func _toggle_camera_only() -> void:
 	else:
 		if is_instance_valid(camera_hud):
 			camera_hud.queue_free()
+		side_preview.clear()
 		camera_screen.reparent(camera_aspect, false)
 		dashboard.show()
 		view.size = VIEW_SIZE
@@ -325,6 +334,7 @@ func _build_camera_hud() -> void:
 		button(bar, str(item).capitalize(), _switch_scene.bind(str(item)))
 	button(bar, "Full screen", _toggle_fullscreen)
 	button(bar, "Settings", _toggle_camera_only)
+	_build_side_previews()
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 12
@@ -406,6 +416,8 @@ func _build_player() -> void:
 	camera.far = 65
 	player.add_child(camera)
 	camera.current = true
+	if not OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		_setup_side_views()
 	_reset()
 
 func _reset() -> void:
@@ -414,6 +426,7 @@ func _reset() -> void:
 	player.velocity = Vector3.ZERO
 	pitch = 0.0
 	camera.rotation.x = 0.0
+	_sync_side_views()
 	_clear_analysis()
 	pending = false
 	if web != null:
@@ -441,6 +454,7 @@ func _physics_process(delta: float) -> void:
 	var target := player.basis * axes.normalized() * speed
 	player.velocity = player.velocity.move_toward(target, delta * 12.0)
 	player.move_and_slide()
+	_sync_side_views()
 	if active and web == null and not native_folder.is_empty():
 		live_timer += delta
 		if live_timer >= .10:
@@ -599,6 +613,8 @@ func _process(delta: float) -> void:
 	if web != null:
 		_refresh_voice(state)
 	status.text = str(state.get("status", "Connecting"))
+	if web == null and side_views.size()==2 and state.get("ready",false):
+		status.text += " · 240° vision"
 	if state.get("error", false):
 		pending = false
 		active = false
@@ -616,17 +632,19 @@ func _process(delta: float) -> void:
 		if received != last_seq:
 			last_seq = received
 			var detections: Array = Depth.enrich(state.get("detections", []), capture_depth)
-			analyzed_image = submitted_image
-			analyzed_position = capture_position
-			analyzed_angles = capture_angles
-			analyzed_seq = received
-			analyzed_detections = detections
+			if capture_sector == 0:
+				analyzed_image = submitted_image
+				analyzed_position = capture_position
+				analyzed_angles = capture_angles
+				analyzed_seq = received
+				analyzed_detections = detections
 			if web != null:
 				web.smartAssistAcceptDepth(received, JSON.stringify(detections), Time.get_ticks_msec()-capture_time_ms <= 2500)
-			if inspect_frame.button_pressed and analyzed_image != null:
-				_show_analyzed_frame()
-			elif _capture_matches_camera():
-				overlay.call("set_detections", detections)
+			if capture_sector == 0:
+				if inspect_frame.button_pressed and analyzed_image != null:
+					_show_analyzed_frame()
+				elif _capture_matches_camera():
+					overlay.call("set_detections", detections)
 			var speech_candidates := detections.duplicate()
 			if web == null and submitted_image != null and Time.get_ticks_msec()-capture_time_ms <= 1500:
 				_native_learn_tracks(detections)
@@ -646,14 +664,23 @@ func _process(delta: float) -> void:
 		return
 	timer = 0.0
 	elapsed = 0.0
-	var image := view.get_texture().get_image()
+	var source_view: SubViewport = view
+	var source_camera: Camera3D = camera
+	capture_sector=0
+	if web == null and side_views.size()==2:
+		capture_sector=Surround.sector(scan_cursor)
+		scan_cursor+=1
+		if capture_sector!=0:
+			source_view=side_views[capture_sector]["view"]
+			source_camera=side_views[capture_sector]["camera"]
+	var image := source_view.get_texture().get_image()
 	if image == null or image.is_empty():
 		return
 	submitted_image = image
 	capture_position = player.position
 	capture_angles = Vector2(player.rotation.y, pitch)
 	capture_time_ms = Time.get_ticks_msec()
-	capture_depth = Depth.capture(camera,player,image.get_size())
+	capture_depth = Depth.capture(source_camera,player,image.get_size())
 	seq += 1
 	pending = true
 	var bridge_frame: Image = image.duplicate()
@@ -727,6 +754,8 @@ func _native_state() -> Dictionary:
 
 func _native_clear_alerts() -> void:
 	native_tracks.clear()
+	traffic_memory.clear()
+	scan_cursor=0
 	native_directions.clear()
 	native_history.clear()
 	native_attempts.clear()
@@ -766,13 +795,15 @@ func _native_live_update() -> void:
 		if now-int(native_tracks[id].get("seen",0))>15000 or now-int(native_tracks[id].get("last_live",0))>400:
 			native_tracks.erase(id)
 	var grid := Depth.capture(camera,player,view.size,3)
-	var detections := Depth.current_candidates(grid,Depth.body_hits(player),native_tracks,now,native_directions)
+	var road_mode := current_scene=="road"
+	var detections := Depth.current_candidates(grid,Depth.body_hits(player,true,road_mode),native_tracks,now,native_directions,road_mode)
 	native_directions.clear()
 	for d in detections:
 		native_directions[d["key"]]=d["direction"]
 		var id:=int(d.get("collider_id",0))
 		if native_tracks.has(id):
 			native_tracks[id]["last_live"]=now
+	detections=Traffic.update(detections,traffic_memory,now,player.velocity.length(),road_mode)
 	var keys: Array = []
 	if voice.button_pressed:
 		for d in detections:
@@ -782,8 +813,9 @@ func _native_live_update() -> void:
 	if not voice.button_pressed:
 		return
 	var lines: PackedStringArray = []
-	for d in detections.slice(0,3):
-		lines.append("%s  ·  %s  ·  %.1f m" % [d["label"],d["direction"],float(d["distance_m"])])
+	for d in detections.slice(0,4):
+		var motion_text := " · approaching" if bool(d.get("approaching",false)) else ""
+		lines.append("%s  ·  %s  ·  %.1f m%s" % [d["label"],d["direction"],float(d["distance_m"]),motion_text])
 	result.text="\n".join(lines) if not lines.is_empty() else "No current measured obstacle."
 	_native_announce(detections)
 
@@ -846,3 +878,62 @@ func _stop_native() -> void:
 
 func _exit_tree() -> void:
 	_stop_native()
+
+func _clear_side_views() -> void:
+	for entry in side_views.values():
+		var vp: SubViewport=entry["view"]
+		if is_instance_valid(vp):
+			vp.queue_free()
+	side_views.clear()
+	for preview in side_preview.values():
+		if is_instance_valid(preview):
+			preview.texture=null
+
+func _setup_side_views() -> void:
+	for side in [1,-1]:
+		side_views[side]=Surround.make_side(self,view.find_world_3d(),side)
+	_sync_side_views()
+	for side in side_preview:
+		if is_instance_valid(side_preview[side]):
+			side_preview[side].texture=side_views[side]["view"].get_texture()
+
+func _sync_side_views() -> void:
+	if not is_instance_valid(player):
+		return
+	var head:=Transform3D(player.global_transform.basis,player.global_position+Vector3.UP*1.62)
+	for entry in side_views.values():
+		Surround.sync_side(entry,head)
+
+func _build_side_previews() -> void:
+	side_preview.clear()
+	if side_views.size()!=2:
+		return
+	# Keep the full-resolution forward view; show the real side cameras as
+	# two compact insets so the user can see traffic outside the main frame.
+	for side in [1,-1]:
+		var panel:=PanelContainer.new()
+		panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		camera_hud.add_child(panel)
+		if side==1:
+			panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+			panel.offset_left=12
+			panel.offset_right=224
+		else:
+			panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+			panel.offset_left=-224
+			panel.offset_right=-12
+		panel.offset_top=62
+		panel.offset_bottom=206
+		panel.add_theme_stylebox_override("panel",style(Color(.045,.075,.1,.87),8,6))
+		var stack:=VBoxContainer.new()
+		stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		panel.add_child(stack)
+		label(stack,"LEFT CAMERA  ·  75°" if side==1 else "RIGHT CAMERA  ·  75°",12,MINT)
+		var preview:=TextureRect.new()
+		preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		preview.custom_minimum_size=Vector2(200,112)
+		preview.texture=side_views[side]["view"].get_texture()
+		stack.add_child(preview)
+		side_preview[side]=preview

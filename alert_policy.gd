@@ -10,6 +10,10 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 		var label_changed := not fresh and str(last.get("label",""))!=str(d.get("label",""))
 		var closer := not fresh and float(last.get("distance_m",99.0))-distance>=.65
 		var changed_side := not fresh and str(last.get("direction",""))!=str(d.get("direction",""))
+		var approaching: bool = bool(d.get("approaching",false))
+		var arrival := float(d.get("time_to_near_s",999))
+		var motion_changed := approaching and not bool(last.get("approaching",false))
+		var traffic_urgent := approaching and arrival<=4.5
 		var ahead: bool = str(d.get("direction",""))=="ahead"
 		var surface: bool = str(d.get("label","")) in ["wall","window","railing"]
 		var interval := 2600 if distance<=1.2 else (4500 if distance<=3.5 else 10000)
@@ -17,14 +21,16 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 			interval=10000
 		if now-int(attempts.get(key,-10000))<550:
 			continue
-		if not fresh and not label_changed and not closer and not changed_side and now-int(last.get("at",-10000))<interval:
+		if traffic_urgent:
+			interval=2200
+		if not fresh and not label_changed and not closer and not changed_side and not motion_changed and now-int(last.get("at",-10000))<interval:
 			continue
 		var candidate: Dictionary = d.duplicate()
 		var critical := distance<=1.25 and (ahead or fresh or closer) and not (surface and not ahead and not fresh)
 		var new_near := (fresh or label_changed) and distance<=3.5
 		var approach := ahead and distance<=4.6
-		candidate["priority"] = (0 if critical else (1 if new_near else (2 if approach or distance<=3.5 else 3)))
-		candidate["rank_distance"] = distance + (0.6 if not fresh and not label_changed else 0.0) - (0.2 if ahead else 0.0)
+		candidate["priority"] = (-1 if traffic_urgent else (0 if critical else (1 if new_near else (2 if approach or distance<=3.5 else 3))))
+		candidate["rank_distance"] = arrival if traffic_urgent else distance + (0.6 if not fresh and not label_changed else 0.0) - (0.2 if ahead else 0.0)
 		candidate["new_near"]=new_near
 		eligible.append(candidate)
 	eligible.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
@@ -38,8 +44,12 @@ static func should_interrupt(next: Dictionary, old: Dictionary, old_distance: fl
 	if next.is_empty() or elapsed<400:
 		return false
 	if next["key"]==old["key"]:
-		return str(old.get("label",""))=="unidentified obstacle" and str(next.get("label",""))!="unidentified obstacle" and old_distance>.8
+		return (str(old.get("label",""))=="unidentified obstacle" and str(next.get("label",""))!="unidentified obstacle" and old_distance>.8) or (bool(next.get("approaching",false)) and not bool(old.get("approaching",false)))
 	var distance := float(next["distance_m"])
+	if bool(next.get("approaching",false)) and float(next.get("time_to_near_s",999))<=4.5:
+		if bool(old.get("approaching",false)):
+			return float(next.get("time_to_near_s",999))+.9<float(old.get("time_to_near_s",999))
+		return not (str(old.get("direction",""))=="ahead" and old_distance<=.8)
 	var old_ahead: bool = str(old.get("direction",""))=="ahead"
 	# Preserve a warning about an immediate hazard straight ahead.
 	if old_ahead and old_distance<=1.25 and distance>=old_distance-.25:
@@ -60,6 +70,15 @@ static func phrase_for(d: Dictionary, lang: String, templates: Dictionary) -> St
 	var phrase := str(label_phrases.get(direction,""))
 	if phrase.is_empty():
 		return ""
+	if bool(d.get("approaching",false)):
+		match lang:
+			"te":
+				return phrase.trim_suffix(" గుర్తించబడింది.")+" దగ్గరకు వస్తోంది, "+distance+" మీటర్లు."
+			"hi":
+				return phrase.trim_suffix(" का पता चला है।")+" पास आ रहा है, "+distance+" मीटर।"
+			_:
+				var spoken_name := "Obstacle" if name=="unidentified obstacle" else name.capitalize()
+				return spoken_name+(" approaching ahead" if direction=="ahead" else " approaching from your "+direction)+", "+distance+" meters."
 	match lang:
 		"te":
 			return phrase.trim_suffix(" గుర్తించబడింది.")+", "+distance+" మీటర్ల దూరంలో."
