@@ -352,7 +352,7 @@ func _show_analyzed_frame() -> void:
 		analyzed_texture = ImageTexture.create_from_image(analyzed_image)
 		analyzed_preview.texture = analyzed_texture
 	else:
-		if analyzed_texture.get_size() != analyzed_image.get_size():
+		if Vector2i(analyzed_texture.get_size()) != analyzed_image.get_size():
 			analyzed_texture.set_image(analyzed_image)
 		else:
 			analyzed_texture.update(analyzed_image)
