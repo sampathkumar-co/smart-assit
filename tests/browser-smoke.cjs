@@ -153,6 +153,7 @@ async function main() {
     const aligned = await page.evaluate(snapshot);
     const person = aligned.sim.overlay.find(item => item.label === "person");
     assert.ok(person.score >= .30 && person.direction === "ahead");
+    await wait(page,()=>window.__smartAssistTelemetry.analyzed_detections.some(d=>d.label==="person"&&Number.isFinite(d.distance_m)&&d.distance_m>0),undefined,45000);
     assert.ok(person.box.every(value => value >= 0 && value <= 1));
     const [x, y, w, h] = aligned.sim.viewport;
     assert.ok(x > 0 && y > 0 && Math.abs(w / h - 16 / 9) < .02);
@@ -168,7 +169,7 @@ async function main() {
     // Read the exact analyzed frame and its corresponding live detector state atomically.
     const handle = await page.waitForFunction(()=>{
       const sim=window.__smartAssistTelemetry, ai=JSON.parse(window.smartAssistState());
-      return sim.inspecting&&sim.analyzed_seq===ai.seq&&sim.overlay_seq===ai.seq&&sim.overlay.some(x=>x.label==="person")?{sim,ai}:false;
+      return sim.inspecting&&ai.depthAccepted&&sim.analyzed_seq===ai.seq&&sim.overlay_seq===ai.seq&&sim.overlay.some(x=>x.label==="person")?{sim,ai}:false;
     },undefined,{timeout:45000});
     const analyzed=await handle.jsonValue();await handle.dispose();
     assert.equal(analyzed.sim.overlay.length, analyzed.ai.detections.length);
@@ -215,7 +216,7 @@ async function main() {
     assert.equal(await page.evaluate(() => window.__speechEvidence.requests.length), mutedRequests);
     await page.mouse.click(...ui.voice);
     await wait(page, () => JSON.parse(window.smartAssistState()).voiceEnabled);
-    await wait(page, count => window.__speechEvidence.requests.slice(count).some(text => text === "person detected ahead."), mutedRequests);
+    await wait(page, count => window.__speechEvidence.requests.slice(count).some(text => text.startsWith("person detected ahead.")), mutedRequests);
     const speech = await page.evaluate(() => ({ ...window.__speechEvidence, voices: speechSynthesis.getVoices().length }));
 
     await page.setViewportSize({ width: 960, height: 600 });

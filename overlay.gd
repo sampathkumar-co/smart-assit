@@ -20,7 +20,8 @@ func _draw() -> void:
 	var placed: Array[Rect2] = []
 	for i in range(boxes.size()):
 		var detection: Dictionary = detections[i]
-		var caption := "%s %.0f%%" % [detection["label"], float(detection["score"]) * 100.0]
+		var meters: Variant = detection.get("distance_m")
+		var caption := "%s  %.1f m" % [detection["label"],float(meters)] if meters != null else "%s  range N/A" % detection["label"]
 		var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 10
 		var anchor := Vector2(clampf(boxes[i].position.x, 0, maxf(0, size.x - width)), boxes[i].position.y - 20)
 		for offset in [0, -22, -44, 22, 44]:

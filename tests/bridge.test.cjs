@@ -144,3 +144,27 @@ test("scene changes discard an in-flight old frame without reloading the model o
  release();await p;assert.equal(h.state().seq,-1);assert.equal(h.state().busy,false);
  h.delay(null);await h.window.smartAssistSubmit("fixture",3);assert.equal(h.state().seq,3);assert.equal(h.state().frames,2);
 });
+
+test("distance queries and three-language ranged announcements",()=>{
+ const m={exports:{}};new Function("module",source)(m);
+ const {announce,intentFor,describeScene}=m.exports;
+ const ds=[{label:"person",direction:"ahead",score:.9,distance_m:2.1},{label:"chair",direction:"left",score:.8,distance_m:3.4}];
+ assert.match(announce(ds[0],"en"),/2.0 meters/);
+ assert.match(announce(ds[0],"te"),/2.0 మీటర్ల/);
+ assert.match(announce(ds[0],"hi"),/2.0 मीटर/);
+ assert.equal(intentFor("how far is the chair").object,"chair");
+ assert.match(describeScene(ds,intentFor("how far is the chair"),"en"),/chair.*3.5 meters/);
+ assert.match(describeScene([{label:"person",direction:"ahead",distance_m:null}],intentFor("how far is the person"),"en"),/unavailable/);
+ assert.equal(intentFor("is it safe to cross").type,"navigation");
+});
+test("deferred speech waits for matching depth result and rejects stale frames",async()=>{
+ const h=harness();await start(h);h.advance(4000);
+ const before=h.spoken.length;
+ await h.window.smartAssistSubmit("fixture",1,true);
+ assert.equal(h.spoken.length,before);
+ const data=h.state().detections.map(d=>({...d,distance_m:2.4,distance_source:"simulator_collision_range"}));
+ assert.equal(h.window.smartAssistAcceptDepth(0,JSON.stringify(data),true),false);
+ assert.equal(h.window.smartAssistAcceptDepth(1,JSON.stringify(data),true),true);
+ assert.match(h.spoken.at(-1),/2.5 meters/);
+ assert.equal(h.window.smartAssistAcceptDepth(1,JSON.stringify(data),true),false);
+});

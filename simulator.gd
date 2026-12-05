@@ -1,6 +1,10 @@
 extends Control
 
 const Overlay = preload("res://overlay.gd")
+const Depth = preload("res://simulator_depth.gd")
+var capture_depth: Dictionary = {}
+var capture_time_ms := 0
+var native_last_distance: Dictionary = {}
 const LanguagePicker = preload("res://language_picker.gd")
 var language_picker: Control
 var language_status: Label
@@ -246,6 +250,7 @@ func _perform_scene_switch(kind: String) -> void:
 	scene_warmup = .35
 	scene_switching = false
 	native_spoken.clear()
+	native_last_distance.clear()
 	if not active:
 		_start_ai()
 
@@ -572,21 +577,25 @@ func _process(delta: float) -> void:
 		latency.text = "Processing latency   %.0f ms" % float(state.get("latencyMs", 0))
 		if received != last_seq:
 			last_seq = received
-			var detections: Array = state.get("detections", [])
+			var detections: Array = Depth.enrich(state.get("detections", []), capture_depth)
 			analyzed_image = submitted_image
 			analyzed_position = capture_position
 			analyzed_angles = capture_angles
 			analyzed_seq = received
 			analyzed_detections = detections
+			if web != null:
+				web.smartAssistAcceptDepth(received, JSON.stringify(detections), Time.get_ticks_msec()-capture_time_ms <= 2500)
 			if inspect_frame.button_pressed and analyzed_image != null:
 				_show_analyzed_frame()
 			elif _capture_matches_camera():
 				overlay.call("set_detections", detections)
 			var lines: PackedStringArray = []
 			for item in detections.slice(0, 3):
-				lines.append("%s  ·  %s  ·  %.0f%%" % [item["label"], item["direction"], float(item["score"]) * 100.0])
+				var meters: Variant = item.get("distance_m")
+				var range_text := "%.1f m" % float(meters) if meters != null else "range unavailable"
+				lines.append("%s  ·  %s  ·  %s" % [item["label"], item["direction"], range_text])
 			result.text = "\n".join(lines) if not lines.is_empty() else "No confident detections."
-			if web == null:
+			if web == null and Time.get_ticks_msec()-capture_time_ms <= 2500:
 				_native_announce(detections)
 	if pending and elapsed > 30.0:
 		_stop_ai()
@@ -602,13 +611,15 @@ func _process(delta: float) -> void:
 	submitted_image = image
 	capture_position = player.position
 	capture_angles = Vector2(player.rotation.y, pitch)
+	capture_time_ms = Time.get_ticks_msec()
+	capture_depth = Depth.capture(camera,player,image.get_size())
 	seq += 1
 	pending = true
 	var bridge_frame: Image = image.duplicate()
 	var ratio := minf(640.0/bridge_frame.get_width(), 480.0/bridge_frame.get_height()) if camera_only else minf(640.0/bridge_frame.get_width(),360.0/bridge_frame.get_height())
 	bridge_frame.resize(maxi(1,roundi(bridge_frame.get_width()*ratio)), maxi(1,roundi(bridge_frame.get_height()*ratio)), Image.INTERPOLATE_BILINEAR)
 	if web != null:
-		web.smartAssistSubmit(Marshalls.raw_to_base64(bridge_frame.save_png_to_buffer()), seq)
+		web.smartAssistSubmit(Marshalls.raw_to_base64(bridge_frame.save_png_to_buffer()), seq, true)
 	else:
 		var path := native_folder.path_join("frame-%s.png" % seq)
 		if bridge_frame.save_png(path) != OK or not _native_write("request.json", {"seq":seq}):
@@ -674,6 +685,12 @@ func _native_announce(detections: Array) -> void:
 	ordered.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
 		if (a.get("direction") == "ahead") != (b.get("direction") == "ahead"):
 			return a.get("direction") == "ahead"
+		var da: Variant = a.get("distance_m")
+		var db: Variant = b.get("distance_m")
+		if da != null and db != null and absf(float(da)-float(db)) > .1:
+			return float(da) < float(db)
+		if (da == null) != (db == null):
+			return da != null
 		return float(a.get("score",0)) > float(b.get("score",0)))
 	var messages: Array[String] = []
 	var lang: Dictionary = native_phrases.get(selected_language,{})
@@ -681,12 +698,21 @@ func _native_announce(detections: Array) -> void:
 		var label_name := str(detection.get("label",""))
 		var direction := str(detection.get("direction","ahead"))
 		var key := label_name + ":" + direction
-		if now-int(native_spoken.get(key,-10000)) < 6500:
+		var meters: Variant = detection.get("distance_m")
+		var changed := meters != null and native_last_distance.has(key) and absf(float(meters)-float(native_last_distance[key])) >= 1.0
+		if now-int(native_spoken.get(key,-10000)) < 6500 and not changed:
 			continue
 		var label_phrases: Dictionary = lang.get(label_name,{})
 		var phrase := str(label_phrases.get(direction,""))
 		if phrase.is_empty():
 			continue
+		if meters != null:
+			var spoken_range := "%.1f" % (roundf(float(meters)*2.0)/2.0 if float(meters) >= 1.0 else float(meters))
+			match selected_language:
+				"te": phrase += " సుమారు " + spoken_range + " మీటర్ల దూరంలో ఉంది."
+				"hi": phrase += " लगभग " + spoken_range + " मीटर की दूरी पर है।"
+				_: phrase += " About " + spoken_range + " meters away."
+			native_last_distance[key] = float(meters)
 		messages.append(phrase)
 		native_spoken[key] = now
 		if messages.size() >= 2:

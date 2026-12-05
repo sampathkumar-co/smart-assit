@@ -58,6 +58,7 @@ jobs:
           touch evidence/.gdignore
           godot --headless --path . --editor --import 2>&1 | tee evidence/godot-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' evidence/godot-import.log; then exit 1; fi
+          godot --headless --path . --script tests/depth_check.gd
           godot --headless --path . --quit-after 30 2>&1 | tee evidence/godot-scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' evidence/godot-scene.log; then exit 1; fi
       - name: Export actual detector and Godot Web application

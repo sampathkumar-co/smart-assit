@@ -54,7 +54,7 @@ function parseLanguage(input){
   if(/\b(hindi|hindee)\b|हिंदी|हिन्दी|హిందీ/.test(words))matches.push("hi");
   return matches.length===1?matches[0]:null;
 }
-function announce(d,lang="en"){
+function announceName(d,lang="en"){
   if(lang==="te"){
     const label=LOCAL_LABELS.te[d.label]||"వస్తువు";
     const where=({ahead:"ముందు",left:"ఎడమ వైపు",right:"కుడి వైపు"})[d.direction]||"సమీపంలో";
@@ -68,11 +68,21 @@ function announce(d,lang="en"){
   return d.label + (d.direction==="ahead"?" detected ahead.":" detected on your "+d.direction+".");
 }
 
+function announce(d,lang="en"){
+ const name=announceName(d,lang);
+ if(!Number.isFinite(d.distance_m)||d.distance_m<=0)return name;
+ const n=(d.distance_m>=1?Math.round(d.distance_m*2)/2:d.distance_m).toFixed(1);
+ return name+(lang==="te"?" సుమారు "+n+" మీటర్ల దూరంలో ఉంది.":lang==="hi"?" लगभग "+n+" मीटर की दूरी पर है।":" About "+n+" meters away.");
+}
+function prioritize(detections){
+ return [...detections].sort((a,b)=>Number(b.direction==="ahead")-Number(a.direction==="ahead")||
+   (Number.isFinite(a.distance_m)?a.distance_m:Infinity)-(Number.isFinite(b.distance_m)?b.distance_m:Infinity)||b.score-a.score);
+}
 
 const TALK={
- en:{unknown:"Ask what is ahead, left or right, how many objects, or ask to change language or environment.",stale:"I do not have a recent camera result. Please wait for a new detection.",empty:"No matching object was detected. This does not mean the path is clear.",distance:"Distance and safe navigation are not available yet.",muted:"Automatic announcements are paused. You can still ask questions.",resumed:"Automatic announcements are enabled.",scene:"Switching environment.",greet:"Hello. I am Smart Assit.",thanks:"You are welcome."},
- te:{unknown:"ముందు, ఎడమ లేదా కుడి వైపు ఏముందో, వస్తువుల సంఖ్య లేదా భాష మార్చమని అడగండి.",stale:"తాజా కెమెరా సమాచారం లేదు. కొత్త గుర్తింపు కోసం వేచి ఉండండి.",empty:"వస్తువు గుర్తించబడలేదు. దారి సురక్షితమని దీని అర్థం కాదు.",distance:"దూరం మరియు సురక్షిత మార్గ సూచనలు ఇంకా అందుబాటులో లేవు.",muted:"స్వయంచాలక ప్రకటనలు ఆపబడ్డాయి. మీరు ప్రశ్నలు అడగవచ్చు.",resumed:"స్వయంచాలక ప్రకటనలు ప్రారంభమయ్యాయి.",scene:"పరిసరాలు మార్చుతున్నాను.",greet:"నమస్కారం. నేను స్మార్ట్ అసిస్ట్.",thanks:"స్వాగతం."},
- hi:{unknown:"सामने, बाईं या दाईं ओर की वस्तुओं, उनकी संख्या, भाषा या वातावरण बदलने के बारे में पूछें।",stale:"हाल का कैमरा परिणाम उपलब्ध नहीं है। नई पहचान की प्रतीक्षा करें।",empty:"कोई मेल खाती वस्तु नहीं पहचानी गई। इसका अर्थ यह नहीं है कि रास्ता सुरक्षित है।",distance:"दूरी और सुरक्षित मार्गदर्शन अभी उपलब्ध नहीं हैं।",muted:"स्वचालित घोषणाएँ रोक दी गई हैं। आप प्रश्न पूछ सकते हैं।",resumed:"स्वचालित घोषणाएँ चालू हैं।",scene:"वातावरण बदल रहा हूँ।",greet:"नमस्ते। मैं स्मार्ट असिस्ट हूँ।",thanks:"आपका स्वागत है।"}
+ en:{unknown:"Ask what is ahead, left or right, how many objects, or ask to change language or environment.",stale:"I do not have a recent camera result. Please wait for a new detection.",empty:"No matching object was detected. This does not mean the path is clear.",navigation:"Safe navigation and crossing guidance are not available yet.",muted:"Automatic announcements are paused. You can still ask questions.",resumed:"Automatic announcements are enabled.",scene:"Switching environment.",greet:"Hello. I am Smart Assit.",thanks:"You are welcome."},
+ te:{unknown:"ముందు, ఎడమ లేదా కుడి వైపు ఏముందో, వస్తువుల సంఖ్య లేదా భాష మార్చమని అడగండి.",stale:"తాజా కెమెరా సమాచారం లేదు. కొత్త గుర్తింపు కోసం వేచి ఉండండి.",empty:"వస్తువు గుర్తించబడలేదు. దారి సురక్షితమని దీని అర్థం కాదు.",navigation:"సురక్షిత మార్గ సూచనలు ఇంకా అందుబాటులో లేవు.",muted:"స్వయంచాలక ప్రకటనలు ఆపబడ్డాయి. మీరు ప్రశ్నలు అడగవచ్చు.",resumed:"స్వయంచాలక ప్రకటనలు ప్రారంభమయ్యాయి.",scene:"పరిసరాలు మార్చుతున్నాను.",greet:"నమస్కారం. నేను స్మార్ట్ అసిస్ట్.",thanks:"స్వాగతం."},
+ hi:{unknown:"सामने, बाईं या दाईं ओर की वस्तुओं, उनकी संख्या, भाषा या वातावरण बदलने के बारे में पूछें।",stale:"हाल का कैमरा परिणाम उपलब्ध नहीं है। नई पहचान की प्रतीक्षा करें।",empty:"कोई मेल खाती वस्तु नहीं पहचानी गई। इसका अर्थ यह नहीं है कि रास्ता सुरक्षित है।",navigation:"सुरक्षित मार्गदर्शन अभी उपलब्ध नहीं है।",muted:"स्वचालित घोषणाएँ रोक दी गई हैं। आप प्रश्न पूछ सकते हैं।",resumed:"स्वचालित घोषणाएँ चालू हैं।",scene:"वातावरण बदल रहा हूँ।",greet:"नमस्ते। मैं स्मार्ट असिस्ट हूँ।",thanks:"आपका स्वागत है।"}
 };
 function intentFor(text){
  const t=String(text||"").toLowerCase().trim();
@@ -82,7 +92,8 @@ function intentFor(text){
  if(/switch|change|open|go to|environment|scene|మార్చ|వెళ్ళు|వెళ్ల|తెరువు|बदल|खोल|जाओ|चलो/.test(t)||/^(corridor|classroom|road|park|కారిడార్|రోడ్డు|పార్క్|कक्षा|सड़क|पार्क)[.!। ]*$/.test(t)){const s=scenes.find(([,p])=>p.test(t));if(s)return {type:"scene",scene:s[0]};}
  if(/resume|enable announcements|start speaking|మళ్ళీ మాట్లాడు|ప్రకటనలు ప్రారంభ|बोलना शुरू|घोषणा चालू/.test(t))return {type:"resume"};
  if(/stop speaking|stop announcements|mute|quiet|మాట్లాడటం ఆపు|మాట్లాడకు|ప్రకటనలు ఆపు|बोलना बंद|चुप|घोषणा बंद/.test(t))return {type:"mute"};
- if(/distance|how far|safe|guide|navigate|cross|దూరం|సురక్షిత|దారి|मार्ग|दूरी|सुरक्षित|रास्ता/.test(t))return {type:"distance"};
+ if(/safe|guide|navigate|cross|సురక్షిత|దారి|मार्ग|सुरक्षित|रास्ता/.test(t))return {type:"navigation"};
+ const distance=/distance|how far|దూరం|దూరంలో|दूरी|कितनी दूर|कितना दूर/.test(t);
  if(/thank|ధన్యవాద|शुक्रिया|धन्यवाद/.test(t))return {type:"thanks"};
  if(/^(hello|hi|hey|నమస్కారం|నమస్తే|नमस्ते|नमस्कार)[.!। ]*$/.test(t))return {type:"greet"};
  let direction=null;
@@ -90,11 +101,11 @@ function intentFor(text){
  else if(/\bright\b|కుడి|दाईं|दाएं|दाएँ|दायें|दायां/.test(t))direction="right";
  else if(/ahead|front|ముందు|सामने|आगे/.test(t))direction="ahead";
  const count=/how many|count|ఎన్ని|ఎంత మంది|సంఖ్య|कितने|कितनी|गिन/.test(t);
- if(direction||count||/what|see|detect|describe|around|ఎవరు|ఏమి|ఏముంది|ఏం|వస్తువు|కనిప|क्या|कौन|दिख|बताओ|आसपास/.test(t)){
+ if(direction||count||distance||/what|see|detect|describe|around|ఎవరు|ఏమి|ఏముంది|ఏం|వస్తువు|కనిప|क्या|कौन|दिख|बताओ|आसपास/.test(t)){
   let object=null;
   for(const name of LABELS){if(new RegExp("\\b"+name+"(?:s|es)?\\b","i").test(t)||[LOCAL_LABELS.te[name],LOCAL_LABELS.hi[name]].filter(Boolean).some(v=>t.includes(v))){object=name;break;}}
   if(!object&&/\b(people|persons)\b|మంది|लोग/.test(t))object="person";
-  return {type:count?"count":"describe",direction,object,follow:/\b(them|those|it|there)\b|వాటి|అక్కడ|वहाँ|वहां|उन/.test(t)};
+  return {type:distance?"distance":count?"count":"describe",direction,object,follow:/\b(them|those|it|there)\b|వాటి|అక్కడ|वहाँ|वहां|उन/.test(t)};
  }
  return {type:"unknown"};
 }
@@ -106,7 +117,12 @@ function describeScene(detections,intent,lang){
   return d.length+" matching detections in the latest camera frame.";
  }
  if(!d.length)return p.empty;
- return [...new Set(d.map(x=>announce(x,lang)))].slice(0,4).join(" ");
+ if(intent.type==="distance"){
+  const ranged=d.filter(x=>Number.isFinite(x.distance_m)&&x.distance_m>0);
+  if(!ranged.length)return lang==="te"?"దూరం అంచనా అందుబాటులో లేదు.":lang==="hi"?"दूरी का अनुमान उपलब्ध नहीं है।":"Distance estimate unavailable.";
+  return [...new Set(prioritize(ranged).map(x=>announce(x,lang)))].slice(0,3).join(" ");
+ }
+ return [...new Set(prioritize(d).map(x=>announce(x,lang)))].slice(0,4).join(" ");
 }
 
 if(typeof module!=="undefined") module.exports={decode,direction,iou,announce,LABELS,parseLanguage,LANGUAGES,intentFor,describeScene};
@@ -252,7 +268,7 @@ if(typeof window!=="undefined"){
     if(intent.type==="scene"){assistant.action={id:++actionId,scene:intent.scene};assistantSpeak(p.scene);return;}
     if(intent.type==="mute"){autoAnnouncements=false;assistantSpeak(p.muted);return;}
     if(intent.type==="resume"){autoAnnouncements=true;assistantSpeak(p.resumed);return;}
-    if(intent.type==="describe"||intent.type==="count"){
+    if(intent.type==="describe"||intent.type==="count"||intent.type==="distance"){
       if(intent.follow&&lastIntent){intent.direction=intent.direction||lastIntent.direction;intent.object=intent.object||lastIntent.object;}
       lastIntent=intent;
       assistantSpeak(!enabled||!state.ready||!viewCurrent||lastFrameAt===null||Date.now()-lastFrameAt>5000?p.stale:describeScene(state.detections,intent,selectedLanguage));return;
@@ -349,7 +365,15 @@ if(typeof window!=="undefined"){
     for(let i=0;i<plane;i++){input[i]=pixels[i*4]/255;input[plane+i]=pixels[i*4+1]/255;input[2*plane+i]=pixels[i*4+2]/255;}
     return {tensor:new ort.Tensor("float32",input,[1,3,side,side]),meta:{width,height,scale,padX,padY}};
   }
-  window.smartAssistSubmit=async(png,seq)=>{
+  window.smartAssistAcceptDepth=(seq,json,fresh)=>{
+    if(!enabled||state.seq!==seq||state.depthAccepted)return false;
+    let enriched;try{enriched=JSON.parse(json);}catch(_){return false;}
+    if(!Array.isArray(enriched)||enriched.length!==state.detections.length)return false;
+    state.detections=enriched;state.depthAccepted=true;
+    if(fresh&&enriched.length)say(announce(prioritize(enriched)[0],selectedLanguage));
+    return true;
+  };
+  window.smartAssistSubmit=async(png,seq,deferSpeech=false)=>{
     if(!enabled||!state.ready||state.busy)return;
     const g=generation,epoch=sceneEpoch;state.busy=true;
     const begin=performance.now();
@@ -362,10 +386,10 @@ if(typeof window!=="undefined"){
       const latencyMs=Math.round(performance.now()-begin);
       if(g!==generation||epoch!==sceneEpoch||!enabled)return;
       lastFrameAt=Date.now();viewCurrent=false;
-      Object.assign(state,{seq,detections,frames:state.frames+1,latencyMs,status:"AI running"});
-      if(detections.length){
+      Object.assign(state,{seq,detections,depthAccepted:!deferSpeech,frames:state.frames+1,latencyMs,status:"AI running"});
+      if(!deferSpeech&&detections.length){
         // Central objects first, then confidence; do not infer distance from box size.
-        const d=[...detections].sort((a,b)=>Number(b.direction==="ahead")-Number(a.direction==="ahead")||b.score-a.score)[0];
+        const d=prioritize(detections)[0];
         say(announce(d,selectedLanguage));
       }
     }catch(e){
