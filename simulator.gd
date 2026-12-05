@@ -4,6 +4,8 @@ const Overlay = preload("res://overlay.gd")
 const LanguagePicker = preload("res://language_picker.gd")
 var language_picker: Control
 var language_status: Label
+var conversation_status: Label
+var voice_poll := 0.0
 const Campus = preload("res://campus.gd")
 const VIEW_SIZE := Vector2i(896, 504)
 const BRIDGE_SIZE := Vector2i(640, 360)
@@ -97,6 +99,8 @@ func _ready() -> void:
 	screen.add_child(overlay)
 	label(left, "WASD move   ·   Arrow keys look   ·   R reset", 15, MUTED)
 	label(left, "Research prototype. A missed detection does not establish a clear path.", 14, MUTED)
+	conversation_status = label(left, "Voice assistant: awaiting language selection", 14, MUTED)
+	conversation_status.max_lines_visible = 2
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size.x = 276
@@ -153,9 +157,15 @@ func _ready() -> void:
 	else:
 		language_status.text = "English is selected (automated test)."
 		language_status.hide()
+		conversation_status.hide()
 
 func _language_chosen(_code: String, confirmation: String) -> void:
 	language_status.text = confirmation
+	if web != null:
+		web.smartAssistStartConversation()
+		_start_ai()
+	else:
+		conversation_status.text = "Native preview: use Web for conversational AI."
 
 func style(color: Color, radius: int, padding: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -313,6 +323,17 @@ func _capture_matches_camera() -> bool:
 	return player.position.distance_to(capture_position) < .17 and Vector2(player.rotation.y, pitch).distance_to(capture_angles) < .09
 
 func _process(delta: float) -> void:
+	if web != null and not smoke:
+		voice_poll += delta
+		if voice_poll >= .15:
+			voice_poll = 0.0
+			var dialogue = JSON.parse_string(str(web.smartAssistConversationState()))
+			if dialogue is Dictionary:
+				conversation_status.text = "Voice: " + str(dialogue.get("status", "")) + " | " + str(dialogue.get("reply", ""))
+				var code := str(dialogue.get("language", "en"))
+				if is_instance_valid(language_picker) and not language_picker.visible:
+					language_status.text = "Language: " + str({"en":"English", "te":"Telugu", "hi":"Hindi"}.get(code, code))
+			web.smartAssistSetViewCurrent(active and analyzed_image != null and _capture_matches_camera())
 	if smoke:
 		smoke_timer += delta
 		if smoke_timer >= .1:

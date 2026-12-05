@@ -93,3 +93,18 @@ test("startup speaks choices before listening and selects only from recognition"
  assert.equal(requests.at(-1).text,"తెలుగు భాష ఎంపిక చేయబడింది.");
  assert.equal(recognizers[0].aborted,true);
 });
+
+test("conversation intents and grounded localized replies",()=>{
+ const m={exports:{}};new Function("module",source)(m);const {intentFor,describeScene}=m.exports;
+ assert.equal(intentFor("change language to Hindi").lang,"hi");
+ assert.equal(intentFor("తెలుగు భాష మార్చు").lang,"te");
+ assert.equal(intentFor("कक्षा खोलो").scene,"classroom");
+ assert.equal(intentFor("నా ముందు ఏముంది?").direction,"ahead");
+ assert.equal(intentFor("बाईं ओर कितने लोग हैं").type,"count");
+ assert.equal(intentFor("how far is the car").type,"distance");
+ const ds=[{label:"person",direction:"ahead"},{label:"chair",direction:"left"}];
+ assert.match(describeScene(ds,intentFor("what is ahead"),"te"),/వ్యక్తి/);
+ assert.match(describeScene(ds,intentFor("what is on the left"),"hi"),/कुर्सी/);
+ assert.match(describeScene(ds,intentFor("how many people"),"en"),/^1 matching/);
+ assert.match(describeScene([],intentFor("what is ahead"),"en"),/does not mean/);
+});

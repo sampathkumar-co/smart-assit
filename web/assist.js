@@ -68,7 +68,48 @@ function announce(d,lang="en"){
   return d.label + (d.direction==="ahead"?" detected ahead.":" detected on your "+d.direction+".");
 }
 
-if(typeof module!=="undefined") module.exports={decode,direction,iou,announce,LABELS,parseLanguage,LANGUAGES};
+
+const TALK={
+ en:{unknown:"Ask what is ahead, left or right, how many objects, or ask to change language or environment.",stale:"I do not have a recent camera result. Please wait for a new detection.",empty:"No matching object was detected. This does not mean the path is clear.",distance:"Distance and safe navigation are not available yet.",muted:"Automatic announcements are paused. You can still ask questions.",resumed:"Automatic announcements are enabled.",scene:"Switching environment.",greet:"Hello. I am Smart Assit.",thanks:"You are welcome."},
+ te:{unknown:"ముందు, ఎడమ లేదా కుడి వైపు ఏముందో, వస్తువుల సంఖ్య లేదా భాష మార్చమని అడగండి.",stale:"తాజా కెమెరా సమాచారం లేదు. కొత్త గుర్తింపు కోసం వేచి ఉండండి.",empty:"వస్తువు గుర్తించబడలేదు. దారి సురక్షితమని దీని అర్థం కాదు.",distance:"దూరం మరియు సురక్షిత మార్గ సూచనలు ఇంకా అందుబాటులో లేవు.",muted:"స్వయంచాలక ప్రకటనలు ఆపబడ్డాయి. మీరు ప్రశ్నలు అడగవచ్చు.",resumed:"స్వయంచాలక ప్రకటనలు ప్రారంభమయ్యాయి.",scene:"పరిసరాలు మార్చుతున్నాను.",greet:"నమస్కారం. నేను స్మార్ట్ అసిస్ట్.",thanks:"స్వాగతం."},
+ hi:{unknown:"सामने, बाईं या दाईं ओर की वस्तुओं, उनकी संख्या, भाषा या वातावरण बदलने के बारे में पूछें।",stale:"हाल का कैमरा परिणाम उपलब्ध नहीं है। नई पहचान की प्रतीक्षा करें।",empty:"कोई मेल खाती वस्तु नहीं पहचानी गई। इसका अर्थ यह नहीं है कि रास्ता सुरक्षित है।",distance:"दूरी और सुरक्षित मार्गदर्शन अभी उपलब्ध नहीं हैं।",muted:"स्वचालित घोषणाएँ रोक दी गई हैं। आप प्रश्न पूछ सकते हैं।",resumed:"स्वचालित घोषणाएँ चालू हैं।",scene:"वातावरण बदल रहा हूँ।",greet:"नमस्ते। मैं स्मार्ट असिस्ट हूँ।",thanks:"आपका स्वागत है।"}
+};
+function intentFor(text){
+ const t=String(text||"").toLowerCase().trim();
+ const lang=parseLanguage(t);
+ if(lang&&(/change|switch|select|speak|language|భాష|మార్చ|మాట్లాడు|भाषा|बदल|बोल|चुन/.test(t)||/^(telugu|english|hindi|తెలుగు|ఇంగ్లీష్|హిందీ|हिंदी|हिन्दी|अंग्रेजी|अंग्रेज़ी|तेलुगु)[.!। ]*$/.test(t)))return {type:"language",lang};
+ const scenes=[["corridor",/corridor|hallway|కారిడార్|వరండా|गलियारा|कॉरिडोर/],["classroom",/classroom|class room|తరగతి|క్లాస్.?రూమ్|कक्षा|क्लासरूम/],["road",/road|street|రోడ్డు|రహదారి|सड़क|रोड/],["park",/park|garden|courtyard|పార్క్|తోట|पार्क|बगीचा/]];
+ if(/switch|change|open|go to|environment|scene|మార్చ|వెళ్ళు|వెళ్ల|తెరువు|बदल|खोल|जाओ|चलो/.test(t)||/^(corridor|classroom|road|park|కారిడార్|రోడ్డు|పార్క్|कक्षा|सड़क|पार्क)[.!। ]*$/.test(t)){const s=scenes.find(([,p])=>p.test(t));if(s)return {type:"scene",scene:s[0]};}
+ if(/resume|enable announcements|start speaking|మళ్ళీ మాట్లాడు|ప్రకటనలు ప్రారంభ|बोलना शुरू|घोषणा चालू/.test(t))return {type:"resume"};
+ if(/stop speaking|stop announcements|mute|quiet|మాట్లాడటం ఆపు|మాట్లాడకు|ప్రకటనలు ఆపు|बोलना बंद|चुप|घोषणा बंद/.test(t))return {type:"mute"};
+ if(/distance|how far|safe|guide|navigate|cross|దూరం|సురక్షిత|దారి|मार्ग|दूरी|सुरक्षित|रास्ता/.test(t))return {type:"distance"};
+ if(/thank|ధన్యవాద|शुक्रिया|धन्यवाद/.test(t))return {type:"thanks"};
+ if(/^(hello|hi|hey|నమస్కారం|నమస్తే|नमस्ते|नमस्कार)[.!। ]*$/.test(t))return {type:"greet"};
+ let direction=null;
+ if(/\bleft\b|ఎడమ|बाईं|बाएं|बाएँ|बायें|बायां/.test(t))direction="left";
+ else if(/\bright\b|కుడి|दाईं|दाएं|दाएँ|दायें|दायां/.test(t))direction="right";
+ else if(/ahead|front|ముందు|सामने|आगे/.test(t))direction="ahead";
+ const count=/how many|count|ఎన్ని|ఎంత మంది|సంఖ్య|कितने|कितनी|गिन/.test(t);
+ if(direction||count||/what|see|detect|describe|around|ఎవరు|ఏమి|ఏముంది|ఏం|వస్తువు|కనిప|क्या|कौन|दिख|बताओ|आसपास/.test(t)){
+  let object=null;
+  for(const name of LABELS){if(new RegExp("\\b"+name+"(?:s|es)?\\b","i").test(t)||[LOCAL_LABELS.te[name],LOCAL_LABELS.hi[name]].filter(Boolean).some(v=>t.includes(v))){object=name;break;}}
+  if(!object&&/\b(people|persons)\b|మంది|लोग/.test(t))object="person";
+  return {type:count?"count":"describe",direction,object,follow:/\b(them|those|it|there)\b|వాటి|అక్కడ|वहाँ|वहां|उन/.test(t)};
+ }
+ return {type:"unknown"};
+}
+function describeScene(detections,intent,lang){
+ const p=TALK[lang];const d=detections.filter(x=>(!intent.direction||x.direction===intent.direction)&&(!intent.object||x.label===intent.object));
+ if(intent.type==="count"){
+  if(lang==="te")return "గుర్తించిన సంఖ్య "+d.length+". ఇది కెమెరాలో గుర్తించిన వస్తువుల సంఖ్య మాత్రమే.";
+  if(lang==="hi")return "पहचानी गई संख्या "+d.length+" है। यह केवल कैमरे में पहचानी गई वस्तुओं की संख्या है।";
+  return d.length+" matching detections in the latest camera frame.";
+ }
+ if(!d.length)return p.empty;
+ return [...new Set(d.map(x=>announce(x,lang)))].slice(0,4).join(" ");
+}
+
+if(typeof module!=="undefined") module.exports={decode,direction,iou,announce,LABELS,parseLanguage,LANGUAGES,intentFor,describeScene};
 if(typeof window!=="undefined"){
   const state={status:"AI not started",ready:false,busy:false,error:false,seq:-1,detections:[],frames:0,latencyMs:null,voiceEnabled:true,voiceAvailable:"speechSynthesis" in window,voiceStatus:"On"};
   let session=null,loading=null,enabled=false,generation=0,lastVoice=-Infinity;
@@ -86,8 +127,13 @@ if(typeof window!=="undefined"){
     if(!("speechSynthesis" in window)){languageState.message+=" (Speech output unavailable.)";return;}
     const u=new SpeechSynthesisUtterance(message);
     setVoiceLanguage(u,code);
-    u.onerror=e=>{if(!["canceled","interrupted"].includes(e.error))languageState.message=message+" (Speech output unavailable.)";};
-    speechSynthesis.cancel();speechSynthesis.speak(u);
+    speaking=true;
+    const finish=()=>{speaking=false;if(speechTimer!==null){clearTimeout(speechTimer);speechTimer=null;}scheduleCommandMic();};
+    u.onend=finish;
+    u.onerror=e=>{if(!["canceled","interrupted"].includes(e.error))languageState.message=message+" (Speech output unavailable.)";finish();};
+    speechSynthesis.cancel();
+    if(typeof setTimeout==="function")speechTimer=setTimeout(finish,15000);
+    speechSynthesis.speak(u);
   }
   window.smartAssistLanguageState=()=>JSON.stringify(languageState);
   window.smartAssistPromptLanguage=()=>{
@@ -133,8 +179,8 @@ if(typeof window!=="undefined"){
     if(selectionStarted)return;
     selectionStarted=true;
     const activate=()=>{
-      if(!activationNeeded||languageState.selected)return;
-      activationNeeded=false;attempts=0;promptAndListen(selectionPrompt);
+      if(!activationNeeded)return;
+      activationNeeded=false;attempts=0;if(languageState.selected){scheduleCommandMic();return;}promptAndListen(selectionPrompt);
     };
     window.addEventListener?.("pointerdown",activate);
     window.addEventListener?.("keydown",activate);
@@ -163,8 +209,71 @@ if(typeof window!=="undefined"){
     try{r.start();}catch(_){recognition=null;requireActivation("Could not start microphone.");}
   };
 
+
+  let assistantOn=false,commandRecognition=null,commandTimer=null,speechTimer=null,speaking=false,userSpeaking=false,autoAnnouncements=true,lastFrameAt=null,viewCurrent=false,sceneEpoch=0,actionId=0,lastIntent=null;
+  const assistant={listening:false,transcript:"",reply:"",language:"en",status:"inactive",action:null};
+  window.smartAssistConversationState=()=>JSON.stringify(assistant);
+  window.smartAssistConsumeAction=id=>{if(assistant.action?.id===id)assistant.action=null;};
+  window.smartAssistSetViewCurrent=value=>{viewCurrent=Boolean(value);};
+  window.smartAssistSceneChanged=()=>{sceneEpoch++;viewCurrent=false;lastFrameAt=null;lastIntent=null;state.detections=[];};
+  function stopCommandMic(){
+    if(commandTimer!==null){clearTimeout(commandTimer);commandTimer=null;}
+    if(commandRecognition){const r=commandRecognition;commandRecognition=null;try{r.abort();}catch(_){}}
+    assistant.listening=false;userSpeaking=false;
+  }
+  function scheduleCommandMic(delay=350){
+    if(!assistantOn||speaking||activationNeeded||commandTimer!==null)return;
+    commandTimer=setTimeout(()=>{commandTimer=null;startCommandMic();},delay);
+  }
+  function assistantSpeak(message){
+    assistant.reply=message;assistant.language=selectedLanguage;
+    if(!state.voiceAvailable){assistant.status="Speech output unavailable";scheduleCommandMic();return;}
+    stopCommandMic();speaking=true;
+    if(speechTimer!==null)clearTimeout(speechTimer);
+    const u=new SpeechSynthesisUtterance(message);setVoiceLanguage(u,selectedLanguage);
+    let finished=false;
+    const finish=()=>{if(finished)return;finished=true;if(speechTimer!==null){clearTimeout(speechTimer);speechTimer=null;}speaking=false;scheduleCommandMic();};
+    u.onend=finish;u.onerror=e=>{assistant.status=e.error==="not-allowed"?"Audio permission required":"Speech output unavailable";finish();};
+    speechSynthesis.cancel();speechTimer=setTimeout(()=>{finish();speechSynthesis.cancel();},20000);speechSynthesis.speak(u);
+  }
+  function handleCommand(text){
+    assistant.transcript=String(text);const intent=intentFor(text);const p=TALK[selectedLanguage];
+    if(intent.type==="language"){
+      selectedLanguage=intent.lang;languageState.selected=intent.lang;languageState.message=LANGUAGES[intent.lang].confirmed;
+      assistant.language=intent.lang;lastIntent=null;spokenAt.clear();assistantSpeak(LANGUAGES[intent.lang].confirmed);return;
+    }
+    if(intent.type==="scene"){assistant.action={id:++actionId,scene:intent.scene};window.smartAssistSceneChanged();assistantSpeak(p.scene);return;}
+    if(intent.type==="mute"){autoAnnouncements=false;assistantSpeak(p.muted);return;}
+    if(intent.type==="resume"){autoAnnouncements=true;assistantSpeak(p.resumed);return;}
+    if(intent.type==="describe"||intent.type==="count"){
+      if(intent.follow&&lastIntent){intent.direction=intent.direction||lastIntent.direction;intent.object=intent.object||lastIntent.object;}
+      lastIntent=intent;
+      assistantSpeak(!enabled||!state.ready||!viewCurrent||lastFrameAt===null||Date.now()-lastFrameAt>5000?p.stale:describeScene(state.detections,intent,selectedLanguage));return;
+    }
+    assistantSpeak(p[intent.type]||p.unknown);
+  }
+  function startCommandMic(){
+    if(!assistantOn||speaking||activationNeeded||commandRecognition)return;
+    const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!Recognition){assistant.status="Voice recognition unavailable";return;}
+    const r=new Recognition();commandRecognition=r;r.lang=LANGUAGES[selectedLanguage].locale;r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
+    assistant.status="Listening";assistant.listening=true;
+    r.onspeechstart=()=>{if(commandRecognition===r)userSpeaking=true;};
+    r.onresult=e=>{if(commandRecognition!==r)return;const text=e.results[e.resultIndex]?.[0]?.transcript;if(text)handleCommand(text);};
+    r.onerror=e=>{if(commandRecognition!==r)return;assistant.status=e.error;if(["not-allowed","service-not-allowed","audio-capture","network"].includes(e.error))activationNeeded=true;};
+    r.onend=()=>{if(commandRecognition!==r)return;commandRecognition=null;assistant.listening=false;userSpeaking=false;scheduleCommandMic(500);};
+    try{r.start();}catch(_){commandRecognition=null;assistant.listening=false;activationNeeded=true;assistant.status="Microphone unavailable";}
+  }
+  window.smartAssistStartConversation=()=>{
+    if(assistantOn||!languageState.selected)return;
+    assistantOn=true;assistant.language=selectedLanguage;assistant.status="Starting microphone";
+    if(!speaking)scheduleCommandMic(700);
+  };
+  window.smartAssistStopConversation=()=>{assistantOn=false;stopCommandMic();if(speechTimer!==null)clearTimeout(speechTimer);speechTimer=null;speaking=false;assistant.status="inactive";if(state.voiceAvailable)speechSynthesis.cancel();};
+
   function say(message,force=false){
     if(!enabled||!state.voiceEnabled||!state.voiceAvailable)return;
+    if(assistantOn&&((!autoAnnouncements&&!force)||speaking||userSpeaking))return;
     const now=Date.now();
     if(!force&&(now-lastVoice<3500||(now-(spokenAt.get(message)??-Infinity)<10000)))return;
     lastVoice=now;spokenAt.set(message,now);
@@ -177,6 +286,7 @@ if(typeof window!=="undefined"){
         state.voiceStatus=event.error==="not-allowed"?"Click Start to enable speech":"Speech output unavailable";
       }
     };
+    if(assistantOn){assistantSpeak(message);return;}
     speechSynthesis.cancel();speechSynthesis.speak(u);
   }
   async function load(){
@@ -205,13 +315,14 @@ if(typeof window!=="undefined"){
     enabled=true;const g=++generation;
     if(state.voiceEnabled)state.voiceStatus="On";
     Object.assign(state,{ready:false,error:false,status:"Loading YOLOv8-N...",detections:[]});
-    say(LANGUAGES[selectedLanguage].starting,true);
+    if(!assistantOn) say(LANGUAGES[selectedLanguage].starting,true);
     load().then(()=>{if(g===generation&&enabled)Object.assign(state,{ready:true,status:"AI ready · awaiting RGB frame"});})
       .catch(e=>{if(g===generation){Object.assign(state,{ready:false,error:true,status:"Model load failed: "+e.message});say(LANGUAGES[selectedLanguage].unavailable,true);enabled=false;}});
   };
   window.smartAssistDisable=()=>{
     enabled=false;++generation;
-    if("speechSynthesis" in window)speechSynthesis.cancel();
+    if(!assistantOn&&"speechSynthesis" in window)speechSynthesis.cancel();
+    lastFrameAt=null;viewCurrent=false;
     Object.assign(state,{ready:false,status:"AI stopped",detections:[],error:false});
   };
   window.smartAssistState=()=>JSON.stringify(state);
@@ -232,7 +343,7 @@ if(typeof window!=="undefined"){
   }
   window.smartAssistSubmit=async(png,seq)=>{
     if(!enabled||!state.ready||state.busy)return;
-    const g=generation;state.busy=true;
+    const g=generation,epoch=sceneEpoch;state.busy=true;
     const begin=performance.now();
     try{
       const image=new Image();image.src="data:image/png;base64,"+png;await image.decode();
@@ -241,7 +352,8 @@ if(typeof window!=="undefined"){
       const output=outputs[session.outputNames[0]];
       const detections=decode(output.data,output.dims,meta,.30);
       const latencyMs=Math.round(performance.now()-begin);
-      if(g!==generation||!enabled)return;
+      if(g!==generation||epoch!==sceneEpoch||!enabled)return;
+      lastFrameAt=Date.now();viewCurrent=false;
       Object.assign(state,{seq,detections,frames:state.frames+1,latencyMs,status:"AI running"});
       if(detections.length){
         // Central objects first, then confidence; do not infer distance from box size.
@@ -249,7 +361,7 @@ if(typeof window!=="undefined"){
         say(announce(d,selectedLanguage));
       }
     }catch(e){
-      if(g===generation){Object.assign(state,{ready:false,error:true,status:"Inference failed: "+e.message,detections:[]});say(LANGUAGES[selectedLanguage].unavailable,true);enabled=false;}
+      if(g===generation&&epoch===sceneEpoch){Object.assign(state,{ready:false,error:true,status:"Inference failed: "+e.message,detections:[]});say(LANGUAGES[selectedLanguage].unavailable,true);enabled=false;}
     }finally{state.busy=false;}
   };
 }
