@@ -1,0 +1,35 @@
+name: Fast Godot and speech regression checks
+on:
+  push:
+    branches: ['codex/smart-assit-rigged-student']
+    paths: ['*.gd', 'tests/**', 'scripts/**', '.github/workflows/fast-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot
+        run: |
+          cd "$RUNNER_TEMP"
+          release=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          curl -fsSL --retry 3 -O "$release/SHA512-SUMS.txt"
+          curl -fsSL --retry 3 -O "$release/Godot_v4.3-stable_linux.x86_64.zip"
+          grep '  Godot_v4.3-stable_linux.x86_64.zip$' SHA512-SUMS.txt | sha512sum --check
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          sudo install Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Compile and test alert policy
+        run: |
+          set -o pipefail
+          godot --headless --path . --editor --import --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-import.log; then exit 1; fi
+          godot --headless --path . --script tests/depth_check.gd
+          godot --headless --path . --quit-after 30 2>&1 | tee /tmp/godot-runtime.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-runtime.log; then exit 1; fi
+      - name: Check native speech
+        run: |
+          python3 -m py_compile scripts/native_detector.py scripts/native_speech.py scripts/voice_language.py
+          python3 scripts/check_native_speech.py

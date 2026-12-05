@@ -13,7 +13,7 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 		if not fresh and not changed and now-int(last.get("at",-10000))<interval:
 			continue
 		var candidate: Dictionary = d.duplicate()
-		var urgent := distance<=1.0 and d.get("direction")=="ahead"
+		var urgent: bool = distance<=1.0 and str(d.get("direction",""))=="ahead"
 		var new_near := (fresh or str(last.get("label",""))!=str(d.get("label",""))) and distance<=3.2
 		candidate["priority"] = (0 if urgent else (1 if new_near else (2 if distance<=3.2 else 3)))
 		eligible.append(candidate)
