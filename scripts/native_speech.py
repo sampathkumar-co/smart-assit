@@ -57,7 +57,7 @@ def command_for(req, voices):
     if sys.platform=="darwin" and (code in voices or code=="en"):
         command=["/usr/bin/say"]
         if code!="en":
-            command+=["-r","235"]
+            command+=["-r","280" if code=="te" else "235"]
         if code in voices:
             command+=["-v",voices[code]]
         return command+[req["text"]]

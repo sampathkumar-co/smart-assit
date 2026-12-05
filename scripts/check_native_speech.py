@@ -15,5 +15,5 @@ with patch("native_speech.sys.platform","darwin"):
     voices={"en":"EnglishVoice","te":"TeluguVoice","hi":"HindiVoice"}
     for code in voices:
         cmd=command_for({"language":code,"text":"test"},voices)
-        assert ("-r" not in cmd) if code=="en" else (cmd[cmd.index("-r")+1]=="235")
-print("English default rate and Telugu/Hindi 235 wpm checks passed")
+        assert ("-r" not in cmd) if code=="en" else (cmd[cmd.index("-r")+1]==("280" if code=="te" else "235"))
+print("English default, Telugu 280 and Hindi 235 wpm checks passed")
