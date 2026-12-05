@@ -14,6 +14,19 @@ var scene_warmup := 0.0
 var side_panel: PanelContainer
 var camera_only := false
 var fullscreen_button: Button
+var dashboard: MarginContainer
+var camera_screen: TextureRect
+var camera_aspect: AspectRatioContainer
+var camera_hud: Control
+var camera_caption: Label
+var selected_language := "en"
+var native_pid := -1
+var native_folder := ""
+var native_started_at := 0
+var native_speech_id := 0
+var last_native_speech := -10000
+var native_spoken: Dictionary = {}
+var native_phrases: Dictionary = {}
 const Campus = preload("res://campus.gd")
 const VIEW_SIZE := Vector2i(1152, 648)
 const FULL_VIEW_SIZE := Vector2i(1280, 720)
@@ -66,6 +79,7 @@ func _ready() -> void:
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(base)
 	var margin := MarginContainer.new()
+	dashboard = margin
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 24)
@@ -85,11 +99,14 @@ func _ready() -> void:
 	columns.add_child(left)
 	label(left, "SMART GLASSES CAMERA", 14, MINT)
 	var aspect := AspectRatioContainer.new()
+	camera_aspect = aspect
 	aspect.ratio = 16.0 / 9.0
 	aspect.custom_minimum_size = Vector2(530, 300)
 	aspect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(aspect)
 	var screen := TextureRect.new()
+	camera_screen = screen
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	aspect.add_child(screen)
@@ -116,6 +133,8 @@ func _ready() -> void:
 	scene_actions = HBoxContainer.new()
 	left.add_child(scene_actions)
 	environment_status = label(scene_actions, "Corridor", 14, MINT)
+	environment_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+	scene_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for item in ["corridor", "classroom", "road", "park"]:
 		button(scene_actions, str(item).capitalize(), _switch_scene.bind(str(item)))
 	fullscreen_button = Button.new()
@@ -172,8 +191,7 @@ func _ready() -> void:
 			if smoke:
 				_start_ai()
 	else:
-		status.text = "Movement preview. AI runs in the Web export."
-		voice.disabled = true
+		status.text = "Native AI: waiting for spoken language selection."
 	if not smoke:
 		language_picker = LanguagePicker.new()
 		language_picker.set("bridge", web)
@@ -185,14 +203,18 @@ func _ready() -> void:
 		conversation_status.hide()
 		scene_actions.hide()
 		view.size = Vector2i(896,504)
+	resized.connect(_resize_full_camera)
 
-func _language_chosen(_code: String, confirmation: String) -> void:
+func _language_chosen(code: String, confirmation: String) -> void:
+	selected_language = code
 	language_status.text = confirmation
 	if web != null:
 		web.smartAssistStartConversation()
-		_start_ai()
 	else:
-		conversation_status.text = "Native preview: use Web for conversational AI."
+		conversation_status.text = "Native object announcements enabled after model loads."
+	_start_ai()
+	if not camera_only:
+		_toggle_camera_only()
 
 func _switch_scene(kind: String) -> void:
 	if kind not in ["corridor", "classroom", "road", "park"] or kind == current_scene or scene_switching:
@@ -223,7 +245,8 @@ func _perform_scene_switch(kind: String) -> void:
 	_build_player()
 	scene_warmup = .35
 	scene_switching = false
-	if web != null and not active:
+	native_spoken.clear()
+	if not active:
 		_start_ai()
 
 func _toggle_fullscreen() -> void:
@@ -235,10 +258,62 @@ func _toggle_fullscreen() -> void:
 
 func _toggle_camera_only() -> void:
 	camera_only = not camera_only
-	side_panel.visible = not camera_only
-	view.size = FULL_VIEW_SIZE if camera_only else VIEW_SIZE
+	if camera_only:
+		dashboard.hide()
+		camera_screen.reparent(self, false)
+		camera_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_build_camera_hud()
+		_resize_full_camera()
+	else:
+		if is_instance_valid(camera_hud):
+			camera_hud.queue_free()
+		camera_screen.reparent(camera_aspect, false)
+		dashboard.show()
+		view.size = VIEW_SIZE
 	analyzed_texture = null
+	inspect_frame.set_pressed_no_signal(false)
 	_clear_analysis()
+
+func _resize_full_camera() -> void:
+	if not camera_only or size.x < 10 or size.y < 10:
+		return
+	var factor := minf(1600.0/size.x, 1000.0/size.y)
+	view.size = Vector2i(maxi(640, int(size.x*factor)), maxi(360,int(size.y*factor)))
+	overlay.queue_redraw()
+
+func _build_camera_hud() -> void:
+	camera_hud = Control.new()
+	camera_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	camera_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	camera_hud.z_index = 20
+	add_child(camera_hud)
+	var top := PanelContainer.new()
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 12
+	top.offset_right = -12
+	top.offset_top = 10
+	top.add_theme_stylebox_override("panel", style(Color(.045,.075,.1,.87), 8, 8))
+	camera_hud.add_child(top)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 5)
+	top.add_child(bar)
+	for item in ["corridor", "classroom", "road", "park"]:
+		button(bar, str(item).capitalize(), _switch_scene.bind(str(item)))
+	button(bar, "Full screen", _toggle_fullscreen)
+	button(bar, "Settings", _toggle_camera_only)
+	var bottom := PanelContainer.new()
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_left = 12
+	bottom.offset_right = -12
+	bottom.offset_top = -75
+	bottom.offset_bottom = -10
+	bottom.add_theme_stylebox_override("panel", style(Color(.045,.075,.1,.87), 8, 8))
+	camera_hud.add_child(bottom)
+	var info := VBoxContainer.new()
+	bottom.add_child(info)
+	camera_caption = label(info, "", 16, INK)
+	camera_caption.max_lines_visible = 2
+	label(info, "WASD move  |  Arrow keys look  |  R reset  |  F settings  |  F11 fullscreen", 13, MUTED)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -387,14 +462,17 @@ func _refresh_voice(state: Dictionary = {}) -> void:
 func _start_ai() -> void:
 	if is_instance_valid(language_picker) and language_picker.visible:
 		return
-	if web == null or active:
+	if active:
+		return
+	if web == null and not _start_native():
 		return
 	pending = false
 	elapsed = 0.0
 	timer = period
 	last_seq = seq
 	active = true
-	web.smartAssistEnable()
+	if web != null:
+		web.smartAssistEnable()
 	status.text = "Loading AI model…"
 
 func _stop_ai() -> void:
@@ -402,6 +480,8 @@ func _stop_ai() -> void:
 	pending = false
 	if web != null:
 		web.smartAssistDisable()
+	else:
+		_stop_native()
 	status.text = "AI stopped"
 	result.text = "No active inference."
 	latency.text = "Processing latency   —"
@@ -464,19 +544,22 @@ func _process(delta: float) -> void:
 				"speed": speed,
 				"period": period,
 			}))
-	if not active or web == null:
+	if camera_only and is_instance_valid(camera_caption):
+		camera_caption.text = current_scene.capitalize() + " | " + status.text + " | " + counter.text + "\n" + result.text.replace("\n", "   •   ")
+	if not active:
 		return
 	elapsed += delta
 	timer += delta
-	var state = JSON.parse_string(str(web.smartAssistState()))
+	var state = JSON.parse_string(str(web.smartAssistState())) if web != null else _native_state()
 	if not state is Dictionary:
 		return
-	_refresh_voice(state)
+	if web != null:
+		_refresh_voice(state)
 	status.text = str(state.get("status", "Connecting"))
 	if state.get("error", false):
 		pending = false
 		active = false
-		result.text = "AI unavailable. Select Start AI to retry."
+		result.text = "AI unavailable. " + str(state.get("status", ""))
 		latency.text = "Processing latency   —"
 		_clear_analysis()
 		return
@@ -503,6 +586,8 @@ func _process(delta: float) -> void:
 			for item in detections.slice(0, 3):
 				lines.append("%s  ·  %s  ·  %.0f%%" % [item["label"], item["direction"], float(item["score"]) * 100.0])
 			result.text = "\n".join(lines) if not lines.is_empty() else "No confident detections."
+			if web == null:
+				_native_announce(detections)
 	if pending and elapsed > 30.0:
 		_stop_ai()
 		status.text = "Inference timed out. Select Start AI to retry."
@@ -521,4 +606,100 @@ func _process(delta: float) -> void:
 	pending = true
 	var bridge_frame: Image = image.duplicate()
 	bridge_frame.resize(BRIDGE_SIZE.x, BRIDGE_SIZE.y, Image.INTERPOLATE_BILINEAR)
-	web.smartAssistSubmit(Marshalls.raw_to_base64(bridge_frame.save_png_to_buffer()), seq)
+	if web != null:
+		web.smartAssistSubmit(Marshalls.raw_to_base64(bridge_frame.save_png_to_buffer()), seq)
+	else:
+		var path := native_folder.path_join("frame-%s.png" % seq)
+		if bridge_frame.save_png(path) != OK or not _native_write("request.json", {"seq":seq}):
+			pending = false
+			status.text = "Cannot submit native camera frame."
+
+func _start_native() -> bool:
+	if OS.get_name() != "macOS" or DisplayServer.get_name() == "headless":
+		status.text = "Native AI currently requires macOS."
+		return false
+	var python := ProjectSettings.globalize_path("res://.voice-venv/bin/python")
+	var worker := ProjectSettings.globalize_path("res://scripts/native_detector.py")
+	var model := ProjectSettings.globalize_path("res://build/yolov8n.onnx")
+	if not FileAccess.file_exists(python) or not FileAccess.file_exists(model):
+		status.text = "Run native AI setup in Terminal (README)."
+		return false
+	_stop_native()
+	native_folder = ProjectSettings.globalize_path("user://native-ai-%s" % Time.get_ticks_usec())
+	if DirAccess.make_dir_recursive_absolute(native_folder) != OK:
+		status.text = "Cannot create native AI session."
+		return false
+	var phrases = JSON.parse_string(FileAccess.get_file_as_string("res://scripts/native_phrases.json"))
+	if phrases is Dictionary:
+		native_phrases = phrases
+	native_started_at = Time.get_ticks_msec()
+	native_pid = OS.create_process(python, PackedStringArray([worker,native_folder]))
+	if native_pid < 0:
+		status.text = "Native AI worker could not start."
+		return false
+	return true
+
+func _native_write(filename: String, payload: Dictionary) -> bool:
+	if native_folder.is_empty():
+		return false
+	var path := native_folder.path_join(filename)
+	var tmp := path + ".tmp"
+	var file := FileAccess.open(tmp, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(payload))
+	file.close()
+	return DirAccess.rename_absolute(tmp,path) == OK
+
+func _native_state() -> Dictionary:
+	var path := native_folder.path_join("state.json")
+	if FileAccess.file_exists(path):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if data is Dictionary:
+			if native_pid > 0 and not OS.is_process_running(native_pid) and not data.get("error",false):
+				return {"error":true,"status":"Native AI worker stopped."}
+			return data
+	if native_pid > 0 and not OS.is_process_running(native_pid) or Time.get_ticks_msec()-native_started_at > 30000:
+		return {"error":true,"status":"Native AI worker did not start. Run setup and retry."}
+	return {"ready":false,"status":"Loading native YOLO model..."}
+
+func _native_announce(detections: Array) -> void:
+	if not voice.button_pressed or detections.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	if now-last_native_speech < 2200:
+		return
+	var ordered := detections.duplicate()
+	ordered.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
+		if (a.get("direction") == "ahead") != (b.get("direction") == "ahead"):
+			return a.get("direction") == "ahead"
+		return float(a.get("score",0)) > float(b.get("score",0)))
+	var messages: Array[String] = []
+	var lang: Dictionary = native_phrases.get(selected_language,{})
+	for detection in ordered:
+		var label_name := str(detection.get("label",""))
+		var direction := str(detection.get("direction","ahead"))
+		var key := label_name + ":" + direction
+		if now-int(native_spoken.get(key,-10000)) < 6500:
+			continue
+		var label_phrases: Dictionary = lang.get(label_name,{})
+		var phrase := str(label_phrases.get(direction,""))
+		if phrase.is_empty():
+			continue
+		messages.append(phrase)
+		native_spoken[key] = now
+		if messages.size() >= 2:
+			break
+	if messages.is_empty():
+		return
+	last_native_speech = now
+	native_speech_id += 1
+	_native_write("speech.json",{"id":native_speech_id,"language":selected_language,"text":" ".join(messages)})
+
+func _stop_native() -> void:
+	if native_pid > 0 and OS.is_process_running(native_pid):
+		OS.kill(native_pid)
+	native_pid = -1
+
+func _exit_tree() -> void:
+	_stop_native()

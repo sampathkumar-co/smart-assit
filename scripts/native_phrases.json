@@ -1,0 +1,1208 @@
+{
+  "en": {
+    "person": {
+      "ahead": "person detected ahead.",
+      "left": "person detected on your left.",
+      "right": "person detected on your right."
+    },
+    "bicycle": {
+      "ahead": "bicycle detected ahead.",
+      "left": "bicycle detected on your left.",
+      "right": "bicycle detected on your right."
+    },
+    "car": {
+      "ahead": "car detected ahead.",
+      "left": "car detected on your left.",
+      "right": "car detected on your right."
+    },
+    "motorcycle": {
+      "ahead": "motorcycle detected ahead.",
+      "left": "motorcycle detected on your left.",
+      "right": "motorcycle detected on your right."
+    },
+    "airplane": {
+      "ahead": "airplane detected ahead.",
+      "left": "airplane detected on your left.",
+      "right": "airplane detected on your right."
+    },
+    "bus": {
+      "ahead": "bus detected ahead.",
+      "left": "bus detected on your left.",
+      "right": "bus detected on your right."
+    },
+    "train": {
+      "ahead": "train detected ahead.",
+      "left": "train detected on your left.",
+      "right": "train detected on your right."
+    },
+    "truck": {
+      "ahead": "truck detected ahead.",
+      "left": "truck detected on your left.",
+      "right": "truck detected on your right."
+    },
+    "boat": {
+      "ahead": "boat detected ahead.",
+      "left": "boat detected on your left.",
+      "right": "boat detected on your right."
+    },
+    "traffic light": {
+      "ahead": "traffic light detected ahead.",
+      "left": "traffic light detected on your left.",
+      "right": "traffic light detected on your right."
+    },
+    "fire hydrant": {
+      "ahead": "fire hydrant detected ahead.",
+      "left": "fire hydrant detected on your left.",
+      "right": "fire hydrant detected on your right."
+    },
+    "stop sign": {
+      "ahead": "stop sign detected ahead.",
+      "left": "stop sign detected on your left.",
+      "right": "stop sign detected on your right."
+    },
+    "parking meter": {
+      "ahead": "parking meter detected ahead.",
+      "left": "parking meter detected on your left.",
+      "right": "parking meter detected on your right."
+    },
+    "bench": {
+      "ahead": "bench detected ahead.",
+      "left": "bench detected on your left.",
+      "right": "bench detected on your right."
+    },
+    "bird": {
+      "ahead": "bird detected ahead.",
+      "left": "bird detected on your left.",
+      "right": "bird detected on your right."
+    },
+    "cat": {
+      "ahead": "cat detected ahead.",
+      "left": "cat detected on your left.",
+      "right": "cat detected on your right."
+    },
+    "dog": {
+      "ahead": "dog detected ahead.",
+      "left": "dog detected on your left.",
+      "right": "dog detected on your right."
+    },
+    "horse": {
+      "ahead": "horse detected ahead.",
+      "left": "horse detected on your left.",
+      "right": "horse detected on your right."
+    },
+    "sheep": {
+      "ahead": "sheep detected ahead.",
+      "left": "sheep detected on your left.",
+      "right": "sheep detected on your right."
+    },
+    "cow": {
+      "ahead": "cow detected ahead.",
+      "left": "cow detected on your left.",
+      "right": "cow detected on your right."
+    },
+    "elephant": {
+      "ahead": "elephant detected ahead.",
+      "left": "elephant detected on your left.",
+      "right": "elephant detected on your right."
+    },
+    "bear": {
+      "ahead": "bear detected ahead.",
+      "left": "bear detected on your left.",
+      "right": "bear detected on your right."
+    },
+    "zebra": {
+      "ahead": "zebra detected ahead.",
+      "left": "zebra detected on your left.",
+      "right": "zebra detected on your right."
+    },
+    "giraffe": {
+      "ahead": "giraffe detected ahead.",
+      "left": "giraffe detected on your left.",
+      "right": "giraffe detected on your right."
+    },
+    "backpack": {
+      "ahead": "backpack detected ahead.",
+      "left": "backpack detected on your left.",
+      "right": "backpack detected on your right."
+    },
+    "umbrella": {
+      "ahead": "umbrella detected ahead.",
+      "left": "umbrella detected on your left.",
+      "right": "umbrella detected on your right."
+    },
+    "handbag": {
+      "ahead": "handbag detected ahead.",
+      "left": "handbag detected on your left.",
+      "right": "handbag detected on your right."
+    },
+    "tie": {
+      "ahead": "tie detected ahead.",
+      "left": "tie detected on your left.",
+      "right": "tie detected on your right."
+    },
+    "suitcase": {
+      "ahead": "suitcase detected ahead.",
+      "left": "suitcase detected on your left.",
+      "right": "suitcase detected on your right."
+    },
+    "frisbee": {
+      "ahead": "frisbee detected ahead.",
+      "left": "frisbee detected on your left.",
+      "right": "frisbee detected on your right."
+    },
+    "skis": {
+      "ahead": "skis detected ahead.",
+      "left": "skis detected on your left.",
+      "right": "skis detected on your right."
+    },
+    "snowboard": {
+      "ahead": "snowboard detected ahead.",
+      "left": "snowboard detected on your left.",
+      "right": "snowboard detected on your right."
+    },
+    "sports ball": {
+      "ahead": "sports ball detected ahead.",
+      "left": "sports ball detected on your left.",
+      "right": "sports ball detected on your right."
+    },
+    "kite": {
+      "ahead": "kite detected ahead.",
+      "left": "kite detected on your left.",
+      "right": "kite detected on your right."
+    },
+    "baseball bat": {
+      "ahead": "baseball bat detected ahead.",
+      "left": "baseball bat detected on your left.",
+      "right": "baseball bat detected on your right."
+    },
+    "baseball glove": {
+      "ahead": "baseball glove detected ahead.",
+      "left": "baseball glove detected on your left.",
+      "right": "baseball glove detected on your right."
+    },
+    "skateboard": {
+      "ahead": "skateboard detected ahead.",
+      "left": "skateboard detected on your left.",
+      "right": "skateboard detected on your right."
+    },
+    "surfboard": {
+      "ahead": "surfboard detected ahead.",
+      "left": "surfboard detected on your left.",
+      "right": "surfboard detected on your right."
+    },
+    "tennis racket": {
+      "ahead": "tennis racket detected ahead.",
+      "left": "tennis racket detected on your left.",
+      "right": "tennis racket detected on your right."
+    },
+    "bottle": {
+      "ahead": "bottle detected ahead.",
+      "left": "bottle detected on your left.",
+      "right": "bottle detected on your right."
+    },
+    "wine glass": {
+      "ahead": "wine glass detected ahead.",
+      "left": "wine glass detected on your left.",
+      "right": "wine glass detected on your right."
+    },
+    "cup": {
+      "ahead": "cup detected ahead.",
+      "left": "cup detected on your left.",
+      "right": "cup detected on your right."
+    },
+    "fork": {
+      "ahead": "fork detected ahead.",
+      "left": "fork detected on your left.",
+      "right": "fork detected on your right."
+    },
+    "knife": {
+      "ahead": "knife detected ahead.",
+      "left": "knife detected on your left.",
+      "right": "knife detected on your right."
+    },
+    "spoon": {
+      "ahead": "spoon detected ahead.",
+      "left": "spoon detected on your left.",
+      "right": "spoon detected on your right."
+    },
+    "bowl": {
+      "ahead": "bowl detected ahead.",
+      "left": "bowl detected on your left.",
+      "right": "bowl detected on your right."
+    },
+    "banana": {
+      "ahead": "banana detected ahead.",
+      "left": "banana detected on your left.",
+      "right": "banana detected on your right."
+    },
+    "apple": {
+      "ahead": "apple detected ahead.",
+      "left": "apple detected on your left.",
+      "right": "apple detected on your right."
+    },
+    "sandwich": {
+      "ahead": "sandwich detected ahead.",
+      "left": "sandwich detected on your left.",
+      "right": "sandwich detected on your right."
+    },
+    "orange": {
+      "ahead": "orange detected ahead.",
+      "left": "orange detected on your left.",
+      "right": "orange detected on your right."
+    },
+    "broccoli": {
+      "ahead": "broccoli detected ahead.",
+      "left": "broccoli detected on your left.",
+      "right": "broccoli detected on your right."
+    },
+    "carrot": {
+      "ahead": "carrot detected ahead.",
+      "left": "carrot detected on your left.",
+      "right": "carrot detected on your right."
+    },
+    "hot dog": {
+      "ahead": "hot dog detected ahead.",
+      "left": "hot dog detected on your left.",
+      "right": "hot dog detected on your right."
+    },
+    "pizza": {
+      "ahead": "pizza detected ahead.",
+      "left": "pizza detected on your left.",
+      "right": "pizza detected on your right."
+    },
+    "donut": {
+      "ahead": "donut detected ahead.",
+      "left": "donut detected on your left.",
+      "right": "donut detected on your right."
+    },
+    "cake": {
+      "ahead": "cake detected ahead.",
+      "left": "cake detected on your left.",
+      "right": "cake detected on your right."
+    },
+    "chair": {
+      "ahead": "chair detected ahead.",
+      "left": "chair detected on your left.",
+      "right": "chair detected on your right."
+    },
+    "couch": {
+      "ahead": "couch detected ahead.",
+      "left": "couch detected on your left.",
+      "right": "couch detected on your right."
+    },
+    "potted plant": {
+      "ahead": "potted plant detected ahead.",
+      "left": "potted plant detected on your left.",
+      "right": "potted plant detected on your right."
+    },
+    "bed": {
+      "ahead": "bed detected ahead.",
+      "left": "bed detected on your left.",
+      "right": "bed detected on your right."
+    },
+    "dining table": {
+      "ahead": "dining table detected ahead.",
+      "left": "dining table detected on your left.",
+      "right": "dining table detected on your right."
+    },
+    "toilet": {
+      "ahead": "toilet detected ahead.",
+      "left": "toilet detected on your left.",
+      "right": "toilet detected on your right."
+    },
+    "tv": {
+      "ahead": "tv detected ahead.",
+      "left": "tv detected on your left.",
+      "right": "tv detected on your right."
+    },
+    "laptop": {
+      "ahead": "laptop detected ahead.",
+      "left": "laptop detected on your left.",
+      "right": "laptop detected on your right."
+    },
+    "mouse": {
+      "ahead": "mouse detected ahead.",
+      "left": "mouse detected on your left.",
+      "right": "mouse detected on your right."
+    },
+    "remote": {
+      "ahead": "remote detected ahead.",
+      "left": "remote detected on your left.",
+      "right": "remote detected on your right."
+    },
+    "keyboard": {
+      "ahead": "keyboard detected ahead.",
+      "left": "keyboard detected on your left.",
+      "right": "keyboard detected on your right."
+    },
+    "cell phone": {
+      "ahead": "cell phone detected ahead.",
+      "left": "cell phone detected on your left.",
+      "right": "cell phone detected on your right."
+    },
+    "microwave": {
+      "ahead": "microwave detected ahead.",
+      "left": "microwave detected on your left.",
+      "right": "microwave detected on your right."
+    },
+    "oven": {
+      "ahead": "oven detected ahead.",
+      "left": "oven detected on your left.",
+      "right": "oven detected on your right."
+    },
+    "toaster": {
+      "ahead": "toaster detected ahead.",
+      "left": "toaster detected on your left.",
+      "right": "toaster detected on your right."
+    },
+    "sink": {
+      "ahead": "sink detected ahead.",
+      "left": "sink detected on your left.",
+      "right": "sink detected on your right."
+    },
+    "refrigerator": {
+      "ahead": "refrigerator detected ahead.",
+      "left": "refrigerator detected on your left.",
+      "right": "refrigerator detected on your right."
+    },
+    "book": {
+      "ahead": "book detected ahead.",
+      "left": "book detected on your left.",
+      "right": "book detected on your right."
+    },
+    "clock": {
+      "ahead": "clock detected ahead.",
+      "left": "clock detected on your left.",
+      "right": "clock detected on your right."
+    },
+    "vase": {
+      "ahead": "vase detected ahead.",
+      "left": "vase detected on your left.",
+      "right": "vase detected on your right."
+    },
+    "scissors": {
+      "ahead": "scissors detected ahead.",
+      "left": "scissors detected on your left.",
+      "right": "scissors detected on your right."
+    },
+    "teddy bear": {
+      "ahead": "teddy bear detected ahead.",
+      "left": "teddy bear detected on your left.",
+      "right": "teddy bear detected on your right."
+    },
+    "hair drier": {
+      "ahead": "hair drier detected ahead.",
+      "left": "hair drier detected on your left.",
+      "right": "hair drier detected on your right."
+    },
+    "toothbrush": {
+      "ahead": "toothbrush detected ahead.",
+      "left": "toothbrush detected on your left.",
+      "right": "toothbrush detected on your right."
+    }
+  },
+  "te": {
+    "person": {
+      "ahead": "మీ ముందు వ్యక్తి గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వ్యక్తి గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వ్యక్తి గుర్తించబడింది."
+    },
+    "bicycle": {
+      "ahead": "మీ ముందు సైకిల్ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు సైకిల్ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు సైకిల్ గుర్తించబడింది."
+    },
+    "car": {
+      "ahead": "మీ ముందు కారు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు కారు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు కారు గుర్తించబడింది."
+    },
+    "motorcycle": {
+      "ahead": "మీ ముందు మోటార్ సైకిల్ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు మోటార్ సైకిల్ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు మోటార్ సైకిల్ గుర్తించబడింది."
+    },
+    "airplane": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "bus": {
+      "ahead": "మీ ముందు బస్సు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు బస్సు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు బస్సు గుర్తించబడింది."
+    },
+    "train": {
+      "ahead": "మీ ముందు రైలు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు రైలు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు రైలు గుర్తించబడింది."
+    },
+    "truck": {
+      "ahead": "మీ ముందు ట్రక్కు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు ట్రక్కు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు ట్రక్కు గుర్తించబడింది."
+    },
+    "boat": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "traffic light": {
+      "ahead": "మీ ముందు ట్రాఫిక్ లైట్ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు ట్రాఫిక్ లైట్ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు ట్రాఫిక్ లైట్ గుర్తించబడింది."
+    },
+    "fire hydrant": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "stop sign": {
+      "ahead": "మీ ముందు స్టాప్ గుర్తు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు స్టాప్ గుర్తు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు స్టాప్ గుర్తు గుర్తించబడింది."
+    },
+    "parking meter": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "bench": {
+      "ahead": "మీ ముందు బెంచ్ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు బెంచ్ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు బెంచ్ గుర్తించబడింది."
+    },
+    "bird": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "cat": {
+      "ahead": "మీ ముందు పిల్లి గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు పిల్లి గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు పిల్లి గుర్తించబడింది."
+    },
+    "dog": {
+      "ahead": "మీ ముందు కుక్క గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు కుక్క గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు కుక్క గుర్తించబడింది."
+    },
+    "horse": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "sheep": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "cow": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "elephant": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "bear": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "zebra": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "giraffe": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "backpack": {
+      "ahead": "మీ ముందు బ్యాగ్ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు బ్యాగ్ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు బ్యాగ్ గుర్తించబడింది."
+    },
+    "umbrella": {
+      "ahead": "మీ ముందు గొడుగు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు గొడుగు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు గొడుగు గుర్తించబడింది."
+    },
+    "handbag": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "tie": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "suitcase": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "frisbee": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "skis": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "snowboard": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "sports ball": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "kite": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "baseball bat": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "baseball glove": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "skateboard": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "surfboard": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "tennis racket": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "bottle": {
+      "ahead": "మీ ముందు సీసా గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు సీసా గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు సీసా గుర్తించబడింది."
+    },
+    "wine glass": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "cup": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "fork": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "knife": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "spoon": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "bowl": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "banana": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "apple": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "sandwich": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "orange": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "broccoli": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "carrot": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "hot dog": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "pizza": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "donut": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "cake": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "chair": {
+      "ahead": "మీ ముందు కుర్చీ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు కుర్చీ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు కుర్చీ గుర్తించబడింది."
+    },
+    "couch": {
+      "ahead": "మీ ముందు సోఫా గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు సోఫా గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు సోఫా గుర్తించబడింది."
+    },
+    "potted plant": {
+      "ahead": "మీ ముందు కుండీలో మొక్క గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు కుండీలో మొక్క గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు కుండీలో మొక్క గుర్తించబడింది."
+    },
+    "bed": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "dining table": {
+      "ahead": "మీ ముందు బల్ల గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు బల్ల గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు బల్ల గుర్తించబడింది."
+    },
+    "toilet": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "tv": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "laptop": {
+      "ahead": "మీ ముందు ల్యాప్‌టాప్ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు ల్యాప్‌టాప్ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు ల్యాప్‌టాప్ గుర్తించబడింది."
+    },
+    "mouse": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "remote": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "keyboard": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "cell phone": {
+      "ahead": "మీ ముందు ఫోన్ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు ఫోన్ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు ఫోన్ గుర్తించబడింది."
+    },
+    "microwave": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "oven": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "toaster": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "sink": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "refrigerator": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "book": {
+      "ahead": "మీ ముందు పుస్తకం గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు పుస్తకం గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు పుస్తకం గుర్తించబడింది."
+    },
+    "clock": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "vase": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "scissors": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "teddy bear": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "hair drier": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "toothbrush": {
+      "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    }
+  },
+  "hi": {
+    "person": {
+      "ahead": "आपके सामने व्यक्ति का पता चला है।",
+      "left": "आपके बाईं ओर व्यक्ति का पता चला है।",
+      "right": "आपके दाईं ओर व्यक्ति का पता चला है।"
+    },
+    "bicycle": {
+      "ahead": "आपके सामने साइकिल का पता चला है।",
+      "left": "आपके बाईं ओर साइकिल का पता चला है।",
+      "right": "आपके दाईं ओर साइकिल का पता चला है।"
+    },
+    "car": {
+      "ahead": "आपके सामने कार का पता चला है।",
+      "left": "आपके बाईं ओर कार का पता चला है।",
+      "right": "आपके दाईं ओर कार का पता चला है।"
+    },
+    "motorcycle": {
+      "ahead": "आपके सामने मोटरसाइकिल का पता चला है।",
+      "left": "आपके बाईं ओर मोटरसाइकिल का पता चला है।",
+      "right": "आपके दाईं ओर मोटरसाइकिल का पता चला है।"
+    },
+    "airplane": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "bus": {
+      "ahead": "आपके सामने बस का पता चला है।",
+      "left": "आपके बाईं ओर बस का पता चला है।",
+      "right": "आपके दाईं ओर बस का पता चला है।"
+    },
+    "train": {
+      "ahead": "आपके सामने रेलगाड़ी का पता चला है।",
+      "left": "आपके बाईं ओर रेलगाड़ी का पता चला है।",
+      "right": "आपके दाईं ओर रेलगाड़ी का पता चला है।"
+    },
+    "truck": {
+      "ahead": "आपके सामने ट्रक का पता चला है।",
+      "left": "आपके बाईं ओर ट्रक का पता चला है।",
+      "right": "आपके दाईं ओर ट्रक का पता चला है।"
+    },
+    "boat": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "traffic light": {
+      "ahead": "आपके सामने ट्रैफिक लाइट का पता चला है।",
+      "left": "आपके बाईं ओर ट्रैफिक लाइट का पता चला है।",
+      "right": "आपके दाईं ओर ट्रैफिक लाइट का पता चला है।"
+    },
+    "fire hydrant": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "stop sign": {
+      "ahead": "आपके सामने रुकने का संकेत का पता चला है।",
+      "left": "आपके बाईं ओर रुकने का संकेत का पता चला है।",
+      "right": "आपके दाईं ओर रुकने का संकेत का पता चला है।"
+    },
+    "parking meter": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "bench": {
+      "ahead": "आपके सामने बेंच का पता चला है।",
+      "left": "आपके बाईं ओर बेंच का पता चला है।",
+      "right": "आपके दाईं ओर बेंच का पता चला है।"
+    },
+    "bird": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "cat": {
+      "ahead": "आपके सामने बिल्ली का पता चला है।",
+      "left": "आपके बाईं ओर बिल्ली का पता चला है।",
+      "right": "आपके दाईं ओर बिल्ली का पता चला है।"
+    },
+    "dog": {
+      "ahead": "आपके सामने कुत्ता का पता चला है।",
+      "left": "आपके बाईं ओर कुत्ता का पता चला है।",
+      "right": "आपके दाईं ओर कुत्ता का पता चला है।"
+    },
+    "horse": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "sheep": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "cow": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "elephant": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "bear": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "zebra": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "giraffe": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "backpack": {
+      "ahead": "आपके सामने बैग का पता चला है।",
+      "left": "आपके बाईं ओर बैग का पता चला है।",
+      "right": "आपके दाईं ओर बैग का पता चला है।"
+    },
+    "umbrella": {
+      "ahead": "आपके सामने छाता का पता चला है।",
+      "left": "आपके बाईं ओर छाता का पता चला है।",
+      "right": "आपके दाईं ओर छाता का पता चला है।"
+    },
+    "handbag": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "tie": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "suitcase": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "frisbee": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "skis": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "snowboard": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "sports ball": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "kite": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "baseball bat": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "baseball glove": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "skateboard": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "surfboard": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "tennis racket": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "bottle": {
+      "ahead": "आपके सामने बोतल का पता चला है।",
+      "left": "आपके बाईं ओर बोतल का पता चला है।",
+      "right": "आपके दाईं ओर बोतल का पता चला है।"
+    },
+    "wine glass": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "cup": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "fork": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "knife": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "spoon": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "bowl": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "banana": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "apple": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "sandwich": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "orange": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "broccoli": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "carrot": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "hot dog": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "pizza": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "donut": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "cake": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "chair": {
+      "ahead": "आपके सामने कुर्सी का पता चला है।",
+      "left": "आपके बाईं ओर कुर्सी का पता चला है।",
+      "right": "आपके दाईं ओर कुर्सी का पता चला है।"
+    },
+    "couch": {
+      "ahead": "आपके सामने सोफ़ा का पता चला है।",
+      "left": "आपके बाईं ओर सोफ़ा का पता चला है।",
+      "right": "आपके दाईं ओर सोफ़ा का पता चला है।"
+    },
+    "potted plant": {
+      "ahead": "आपके सामने गमले का पौधा का पता चला है।",
+      "left": "आपके बाईं ओर गमले का पौधा का पता चला है।",
+      "right": "आपके दाईं ओर गमले का पौधा का पता चला है।"
+    },
+    "bed": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "dining table": {
+      "ahead": "आपके सामने मेज़ का पता चला है।",
+      "left": "आपके बाईं ओर मेज़ का पता चला है।",
+      "right": "आपके दाईं ओर मेज़ का पता चला है।"
+    },
+    "toilet": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "tv": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "laptop": {
+      "ahead": "आपके सामने लैपटॉप का पता चला है।",
+      "left": "आपके बाईं ओर लैपटॉप का पता चला है।",
+      "right": "आपके दाईं ओर लैपटॉप का पता चला है।"
+    },
+    "mouse": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "remote": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "keyboard": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "cell phone": {
+      "ahead": "आपके सामने फ़ोन का पता चला है।",
+      "left": "आपके बाईं ओर फ़ोन का पता चला है।",
+      "right": "आपके दाईं ओर फ़ोन का पता चला है।"
+    },
+    "microwave": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "oven": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "toaster": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "sink": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "refrigerator": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "book": {
+      "ahead": "आपके सामने किताब का पता चला है।",
+      "left": "आपके बाईं ओर किताब का पता चला है।",
+      "right": "आपके दाईं ओर किताब का पता चला है।"
+    },
+    "clock": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "vase": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "scissors": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "teddy bear": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "hair drier": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "toothbrush": {
+      "ahead": "आपके सामने वस्तु का पता चला है।",
+      "left": "आपके बाईं ओर वस्तु का पता चला है।",
+      "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    }
+  }
+}

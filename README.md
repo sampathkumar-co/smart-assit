@@ -63,3 +63,15 @@ This is a bounded intent-based dialogue, not an unrestricted LLM. Answers use re
 ### Live scenes and full-screen view
 
 All scenes now include walking people and stationary obstacles; road traffic includes two moving cars and a parked car. Actor meshes and colliders move together. Scene switching retains the detector session and voice language, discards the old frame, and waits for the new camera before resuming inference. The native preview opens maximized. Use F11 or Full screen to enter fullscreen (browser permission may require a gesture); press F or Camera view to hide/show the side panel. Full AI and ongoing voice conversation are supported by the web export only. The render view is enlarged in normal use, with an even larger camera-only view; YOLO input remains 320 pixels. The environment is a simulation, not real traffic behavior.
+
+## Native Mac fullscreen and object announcements
+
+Use the same source repository. After pulling the enhanced branch, run:
+
+```bash
+python3 -m venv .voice-venv
+.voice-venv/bin/python scripts/setup_native_ai.py
+open -na Godot --args --path "$PWD" --fullscreen
+```
+
+The setup script installs native ONNX Runtime and Pillow, reuses the already downloaded Smart Assit web model if present, or exports the original COCO-pretrained YOLOv8n model. An explicit model path may be supplied as an argument. Python 3.11 or 3.12 is recommended. Godot starts in a separate fullscreen window (not the embedded editor). After language selection the full camera takes over, with compact environment controls and AI status. F toggles the settings dashboard; F11 toggles window fullscreen. Native AI captures rendered RGB images, runs YOLO ONNX in a separate local process, and speaks recognized object names in the chosen language. It prioritizes central detections and limits repeated speech. Full ongoing conversational voice commands still require the browser version. Native speech may use online TTS if a matching macOS voice is unavailable. No ground-truth labels or scene geometry are used by the detector. No mobility safety claims.

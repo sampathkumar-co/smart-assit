@@ -1,0 +1,144 @@
+"""Native RGB-only YOLOv8 ONNX worker. Runs independently of Godot's UI thread."""
+import json
+import os
+import queue
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LABELS = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light","fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear","zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball","kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork","knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake","chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"]
+PHRASES = json.loads((ROOT / "scripts" / "native_phrases.json").read_text(encoding="utf-8"))
+
+def write_json(path, payload):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError, OSError):
+        return None
+
+def decode(raw, width, height, scale, px, py):
+    import numpy as np
+    a = np.asarray(raw)
+    if a.ndim != 3 or a.shape[0] != 1:
+        raise ValueError("Unexpected YOLO output")
+    a = a[0]
+    if a.shape[0] == 84:
+        a = a.T
+    if a.shape[1] != 84:
+        raise ValueError("Expected 80-class YOLOv8 detector")
+    scores = a[:, 4:]
+    cls = scores.argmax(1)
+    conf = scores.max(1)
+    candidates = []
+    for i in np.argsort(-conf)[:300]:
+        p = float(conf[i])
+        if not 0.30 < p <= 1 or not np.isfinite(a[i, :4]).all():
+            continue
+        x, y, w, h = [float(v) for v in a[i, :4]]
+        b = [max(0., min(1., (x-w/2-px)/scale/width)),
+             max(0., min(1., (y-h/2-py)/scale/height)),
+             max(0., min(1., (x+w/2-px)/scale/width)),
+             max(0., min(1., (y+h/2-py)/scale/height))]
+        if b[2] <= b[0] or b[3] <= b[1]:
+            continue
+        k = int(cls[i])
+        if any(d["cls"] == k and iou(d["box"], b) > .45 for d in candidates):
+            continue
+        cx = (b[0]+b[2])/2
+        candidates.append({"box":b,"score":p,"cls":k,"label":LABELS[k],
+                           "direction":"left" if cx < 1/3 else "right" if cx > 2/3 else "ahead"})
+        if len(candidates) == 20:
+            break
+    return candidates
+
+def iou(a,b):
+    inter = max(0,min(a[2],b[2])-max(a[0],b[0]))*max(0,min(a[3],b[3])-max(a[1],b[1]))
+    return inter/max(1e-9,(a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter)
+
+def infer(session, path):
+    import numpy as np
+    from PIL import Image
+    with Image.open(path) as image:
+        image = image.convert("RGB")
+        width,height = image.size
+        scale = min(320/width,320/height)
+        rw,rh = round(width*scale),round(height*scale)
+        px,py = (320-rw)//2,(320-rh)//2
+        canvas = Image.new("RGB",(320,320),(114,114,114))
+        canvas.paste(image.resize((rw,rh),Image.Resampling.BILINEAR),(px,py))
+        tensor = np.ascontiguousarray(np.asarray(canvas,dtype=np.float32).transpose(2,0,1)[None]/255)
+    outputs = session.run(None,{session.get_inputs()[0].name:tensor})
+    return decode(outputs[0],width,height,scale,px,py)
+
+def main(folder):
+    folder.mkdir(parents=True,exist_ok=True)
+    state_path=folder/"state.json"
+    state={"ready":False,"busy":False,"error":False,"seq":-1,"frames":0,"detections":[],"status":"Loading native YOLO model","latencyMs":0,"voiceEnabled":True,"voiceAvailable":True,"voiceStatus":"On"}
+    def publish(**changes):
+        state.update(changes)
+        write_json(state_path,state)
+    publish()
+    try:
+        import onnxruntime as ort
+        options=ort.SessionOptions()
+        options.intra_op_num_threads=2
+        options.inter_op_num_threads=1
+        session=ort.InferenceSession(str(ROOT/"build"/"yolov8n.onnx"),sess_options=options,providers=["CPUExecutionProvider"])
+    except Exception as exc:
+        publish(error=True,status="Native AI setup required: "+str(exc))
+        return 1
+    speech_queue=queue.Queue(maxsize=1)
+    def speaker():
+        from voice_language import speak
+        while True:
+            item=speech_queue.get()
+            if item is None:
+                return
+            try:
+                speak(item["text"],item["language"])
+            except Exception:
+                pass
+    threading.Thread(target=speaker,daemon=True).start()
+    publish(ready=True,status="Native AI ready")
+    last=-1
+    last_speech=-1
+    while not (folder/"stop").exists():
+        # Speech is requested only after Godot accepts the current scene's result.
+        say=read_json(folder/"speech.json")
+        if say and say.get("id",-1)!=last_speech:
+            last_speech=say["id"]
+            try:
+                speech_queue.get_nowait()
+            except queue.Empty:
+                pass
+            if say.get("text"):
+                try:
+                    speech_queue.put_nowait(say)
+                except queue.Full:
+                    pass
+        request=read_json(folder/"request.json")
+        if request and isinstance(request.get("seq"),int) and request["seq"]>last:
+            last=request["seq"]
+            path=folder/f"frame-{last}.png"
+            publish(busy=True)
+            begin=time.perf_counter()
+            try:
+                detections=infer(session,path)
+                publish(seq=last,busy=False,frames=state["frames"]+1,detections=detections,
+                        status="Native AI running",latencyMs=round((time.perf_counter()-begin)*1000))
+            except Exception as exc:
+                publish(seq=last,busy=False,error=True,ready=False,status="Native inference failed: "+str(exc),detections=[])
+                return 1
+            finally:
+                path.unlink(missing_ok=True)
+        time.sleep(.035)
+    return 0
+
+if __name__=="__main__":
+    raise SystemExit(main(Path(sys.argv[1])))
