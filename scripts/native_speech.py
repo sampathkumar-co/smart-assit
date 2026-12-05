@@ -55,7 +55,9 @@ def installed_voices():
 def command_for(req, voices):
     code=req["language"]
     if sys.platform=="darwin" and (code in voices or code=="en"):
-        command=["/usr/bin/say","-r","235"]
+        command=["/usr/bin/say"]
+        if code!="en":
+            command+=["-r","235"]
         if code in voices:
             command+=["-v",voices[code]]
         return command+[req["text"]]

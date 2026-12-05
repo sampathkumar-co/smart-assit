@@ -8,3 +8,12 @@ child=subprocess.Popen([sys.executable,"-c","import time; time.sleep(60)"],start
 stop_process(child)
 assert child.poll() is not None
 print("Native speech heartbeat and process-group cancellation checks passed")
+
+from unittest.mock import patch
+from native_speech import command_for
+with patch("native_speech.sys.platform","darwin"):
+    voices={"en":"EnglishVoice","te":"TeluguVoice","hi":"HindiVoice"}
+    for code in voices:
+        cmd=command_for({"language":code,"text":"test"},voices)
+        assert ("-r" not in cmd) if code=="en" else (cmd[cmd.index("-r")+1]=="235")
+print("English default rate and Telugu/Hindi 235 wpm checks passed")
