@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light","fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear","zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball","kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork","knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake","chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"]
+CAMPUS_LABELS = json.loads((ROOT/"scripts"/"campus_classes.json").read_text())
 PHRASES = json.loads((ROOT / "scripts" / "native_phrases.json").read_text(encoding="utf-8"))
 
 def write_json(path, payload):
@@ -22,23 +23,24 @@ def read_json(path):
     except (FileNotFoundError, ValueError, OSError):
         return None
 
-def decode(raw, width, height, scale, px, py):
+def decode(raw, width, height, scale, px, py, labels=LABELS, threshold=.30):
     import numpy as np
     a = np.asarray(raw)
     if a.ndim != 3 or a.shape[0] != 1:
         raise ValueError("Unexpected YOLO output")
     a = a[0]
-    if a.shape[0] == 84:
+    channels=4+len(labels)
+    if a.shape[0] == channels:
         a = a.T
-    if a.shape[1] != 84:
-        raise ValueError("Expected 80-class YOLOv8 detector")
+    if a.shape[1] != channels:
+        raise ValueError("Unexpected detector vocabulary size")
     scores = a[:, 4:]
     cls = scores.argmax(1)
     conf = scores.max(1)
     candidates = []
     for i in np.argsort(-conf)[:300]:
         p = float(conf[i])
-        if not 0.30 < p <= 1 or not np.isfinite(a[i, :4]).all():
+        if not threshold < p <= 1 or not np.isfinite(a[i, :4]).all():
             continue
         x, y, w, h = [float(v) for v in a[i, :4]]
         b = [max(0., min(1., (x-w/2-px)/scale/width)),
@@ -51,7 +53,7 @@ def decode(raw, width, height, scale, px, py):
         if any(d["cls"] == k and iou(d["box"], b) > .45 for d in candidates):
             continue
         cx = (b[0]+b[2])/2
-        candidates.append({"box":b,"score":p,"cls":k,"label":LABELS[k],
+        candidates.append({"box":b,"score":p,"cls":k,"label":labels[k],
                            "direction":"left" if cx < 1/3 else "right" if cx > 2/3 else "ahead"})
         if len(candidates) == 20:
             break
@@ -61,20 +63,21 @@ def iou(a,b):
     inter = max(0,min(a[2],b[2])-max(a[0],b[0]))*max(0,min(a[3],b[3])-max(a[1],b[1]))
     return inter/max(1e-9,(a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter)
 
-def infer(session, path):
+def infer(session, path, labels=LABELS, threshold=.30):
     import numpy as np
     from PIL import Image
     with Image.open(path) as image:
         image = image.convert("RGB")
         width,height = image.size
-        scale = min(320/width,320/height)
+        size=int(session.get_inputs()[0].shape[-1])
+        scale = min(size/width,size/height)
         rw,rh = round(width*scale),round(height*scale)
-        px,py = (320-rw)//2,(320-rh)//2
-        canvas = Image.new("RGB",(320,320),(114,114,114))
+        px,py = (size-rw)//2,(size-rh)//2
+        canvas = Image.new("RGB",(size,size),(114,114,114))
         canvas.paste(image.resize((rw,rh),Image.Resampling.BILINEAR),(px,py))
         tensor = np.ascontiguousarray(np.asarray(canvas,dtype=np.float32).transpose(2,0,1)[None]/255)
     outputs = session.run(None,{session.get_inputs()[0].name:tensor})
-    return decode(outputs[0],width,height,scale,px,py)
+    return decode(outputs[0],width,height,scale,px,py,labels,threshold)
 
 def main(folder):
     folder.mkdir(parents=True,exist_ok=True)
@@ -93,6 +96,19 @@ def main(folder):
     except Exception as exc:
         publish(error=True,status="Native AI setup required: "+str(exc))
         return 1
+    campus=None
+    try:
+        import ast
+        deployment=ROOT/"build"/"campus-yolov8n.onnx"
+        report=read_json(ROOT/"build"/"holdout-metrics.json")
+        if deployment.is_file() and report and report.get("accepted") is True:
+            candidate=ort.InferenceSession(str(deployment),sess_options=options,providers=["CPUExecutionProvider"])
+            names=ast.literal_eval(candidate.get_modelmeta().custom_metadata_map["names"])
+            if [names[i] for i in range(len(CAMPUS_LABELS))]!=CAMPUS_LABELS:
+                raise ValueError("Campus model vocabulary mismatch")
+            campus=candidate
+    except Exception as exc:
+        print("Campus model not enabled:",exc,flush=True)
     speech_queue=queue.Queue(maxsize=1)
     def speaker():
         from voice_language import speak
@@ -105,7 +121,7 @@ def main(folder):
             except Exception:
                 pass
     threading.Thread(target=speaker,daemon=True).start()
-    publish(ready=True,status="Native AI ready")
+    publish(ready=True,status="Native AI ready · "+("COCO + trained campus" if campus else "COCO baseline"),campus_model=campus is not None)
     last=-1
     last_speech=-1
     while not (folder/"stop").exists():
@@ -130,8 +146,13 @@ def main(folder):
             begin=time.perf_counter()
             try:
                 detections=infer(session,path)
+                if campus is not None:
+                    specialized=infer(campus,path,CAMPUS_LABELS,.30)
+                    # Prefer simulator-specialized detections in covered classes; retain COCO-only categories.
+                    detections=[d for d in detections if not any(iou(d["box"],s["box"])>.50 for s in specialized)]+specialized
+                    detections=sorted(detections,key=lambda d:d["score"],reverse=True)[:40]
                 publish(seq=last,busy=False,frames=state["frames"]+1,detections=detections,
-                        status="Native AI running",latencyMs=round((time.perf_counter()-begin)*1000))
+                        status="Native AI · "+("COCO + trained campus" if campus else "COCO baseline"),latencyMs=round((time.perf_counter()-begin)*1000))
             except Exception as exc:
                 publish(seq=last,busy=False,error=True,ready=False,status="Native inference failed: "+str(exc),detections=[])
                 return 1

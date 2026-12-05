@@ -16,6 +16,7 @@ var walker: AnimatableBody3D
 var student_animation: AnimationPlayer
 var walk_time := 0.0
 var scene_kind := "corridor"
+var training_mode := false
 var moving_actors: Array[Dictionary] = []
 var stationary_actors: Array[Node3D] = []
 
@@ -55,11 +56,11 @@ func _ready() -> void:
 	mesh_at(floor, tiles, Vector3(0,0,-4), Color.WHITE, false, FLOOR_TEXTURE)
 	box(self, Vector3(0,3.34,-4), Vector3(7.2,.2,22), Color("#d6dacf"))
 	for x in [-3.6,3.6]:
-		box(self, Vector3(x,1.65,-4), Vector3(.18,3.3,22), WALL, true)
+		box(self, Vector3(x,1.65,-4), Vector3(.18,3.3,22), WALL, true).set_meta("train_label","wall")
 		box(self, Vector3(x-signf(x)*.10,.47,-4), Vector3(.04,.92,22), Color("#77908b"))
 		box(self, Vector3(x-signf(x)*.13,.09,-4), Vector3(.055,.18,22), TRIM)
 	for z in [-15.0,7.0]:
-		box(self, Vector3(0,1.65,z), Vector3(7.2,3.3,.18), WALL, true)
+		box(self, Vector3(0,1.65,z), Vector3(7.2,3.3,.18), WALL, true).set_meta("train_label","wall")
 	for x in [-3.15,3.15]:
 		box(self, Vector3(x,.010,-4), Vector3(.28,.014,21.8), Color("#657974"))
 	for i in range(4):
@@ -84,6 +85,8 @@ func _ready() -> void:
 	pedestrian(Vector3(-1.17,0,-8.7), Color("#a25742"), Color("#7b4b39"))
 
 func batch_static_meshes() -> void:
+	if training_mode:
+		return
 	var batches: Dictionary = {}
 	for instance in find_children("*", "MeshInstance3D", true, false):
 		var surface: Material = instance.mesh.surface_get_material(0)
@@ -175,6 +178,7 @@ func signboard(parent: Node3D, pos: Vector3, caption: String, color: Color, scal
 
 func door(z: float, room: String, caption: String) -> void:
 	var unit := Node3D.new()
+	unit.set_meta("train_label","door")
 	add_child(unit)
 	unit.position = Vector3(-3.46,0,z)
 	unit.rotation.y = PI/2
@@ -189,6 +193,7 @@ func door(z: float, room: String, caption: String) -> void:
 
 func window_unit(z: float) -> void:
 	var unit := Node3D.new()
+	unit.set_meta("train_label","window")
 	add_child(unit)
 	unit.position = Vector3(3.46,1.89,z)
 	unit.rotation.y = -PI/2
@@ -220,6 +225,7 @@ func noticeboard(z: float) -> void:
 
 func planter(pos: Vector3) -> void:
 	var pot := StaticBody3D.new()
+	pot.set_meta("train_label","potted plant")
 	add_child(pot)
 	pot.position = pos
 	cylinder(pot, Vector3(0,.23,0), .46,.27,.195, Color("#8c7768"))
@@ -246,13 +252,9 @@ func furniture() -> void:
 	for x in [-3.19,-1.91]:
 		for z in [-7.02,-6.48]:
 			box(self, Vector3(x,.36,z), Vector3(.075,.72,.075), DARK, true)
-	box(self, Vector3(2.73,.46,-3.6), Vector3(.51,.09,1.76), OAK_FINISH, true, false, OAK_TEXTURE)
-	box(self, Vector3(2.94,.75,-3.6), Vector3(.07,.36,1.76), WOOD, true)
-	for height in [.64,.76,.88]:
-		box(self, Vector3(2.895,height,-3.6), Vector3(.034,.09,1.82), OAK_FINISH, false, false, OAK_TEXTURE)
-	for z in [-4.26,-2.94]:
-		box(self, Vector3(2.73,.22,z), Vector3(.42,.44,.095), DARK, true)
+	bench_at(Vector3(2.73,0,-3.6),-PI/2)
 	var bin := StaticBody3D.new()
+	bin.set_meta("train_label","dustbin")
 	add_child(bin)
 	bin.position = Vector3(2.75,0,.30)
 	cylinder(bin, Vector3(0,.33,0), .66, .24, .20, Color("#42675c"))
@@ -265,6 +267,7 @@ func furniture() -> void:
 
 func chair(pos: Vector3, yaw: float) -> void:
 	var unit := StaticBody3D.new()
+	unit.set_meta("train_label","chair")
 	add_child(unit)
 	unit.position = pos
 	unit.rotation.y = yaw
@@ -292,10 +295,11 @@ func contact_shadow(parent: Node3D, size: Vector2) -> void:
 		contact_texture = ImageTexture.create_from_image(mask)
 	var shadow := PlaneMesh.new()
 	shadow.size = size
-	mesh_at(parent, shadow, Vector3(0,.022,0), Color(.18,.14,.10,.46), true, contact_texture)
+	mesh_at(parent, shadow, Vector3(0,.022,0), Color(.18,.14,.10,.46), true, contact_texture).set_meta("train_shadow",true)
 
 func add_student() -> void:
 	walker = AnimatableBody3D.new()
+	walker.set_meta("train_label","person")
 	walker.sync_to_physics = false
 	add_child(walker)
 	walker.position = Vector3(.53,0,-.50)
@@ -312,6 +316,7 @@ func add_student() -> void:
 
 func pedestrian(pos: Vector3, shirt: Color, skin: Color) -> void:
 	var body := StaticBody3D.new()
+	body.set_meta("train_label","person")
 	add_child(body)
 	stationary_actors.append(body)
 	body.position = pos
@@ -374,11 +379,11 @@ func classroom() -> void:
 	mesh_at(self,tiles,Vector3(0,.008,-3),Color.WHITE,false,FLOOR_TEXTURE)
 	box(self, Vector3(0,3.7,-3), Vector3(12,.15,18), Color("#f5f2e9"))
 	for x in [-6.0,6.0]:
-		box(self, Vector3(x,1.8,-3), Vector3(.18,3.6,18), Color("#eae5d8"), true)
+		box(self, Vector3(x,1.8,-3), Vector3(.18,3.6,18), Color("#eae5d8"), true).set_meta("train_label","wall")
 		box(self, Vector3(x-signf(x)*.11,.45,-3), Vector3(.04,.9,18), Color("#829b98"))
 	for z in [-12.0,6.0]:
-		box(self, Vector3(0,1.8,z), Vector3(12,3.6,.18), Color("#eae5d8"), true)
-	box(self, Vector3(0,1.85,-11.82), Vector3(7,1.75,.12), Color("#2c5350"))
+		box(self, Vector3(0,1.8,z), Vector3(12,3.6,.18), Color("#eae5d8"), true).set_meta("train_label","wall")
+	box(self, Vector3(0,1.85,-11.82), Vector3(7,1.75,.12), Color("#2c5350")).set_meta("train_label","blackboard")
 	box(self, Vector3(0,.94,-11.72), Vector3(7.2,.09,.19), WOOD)
 	signboard(self, Vector3(0,2.90,-11.70), "COMPUTER SCIENCE CLASSROOM", DARK, .004)
 	signboard(self, Vector3(0,1.85,-11.70), "ARTIFICIAL INTELLIGENCE", Color("#f4f3dc"), .004)
@@ -395,16 +400,25 @@ func classroom() -> void:
 	pedestrian(Vector3(.9,0,-8.9), Color("#456caa"), Color("#ad795b"))
 	planter(Vector3(-5.15,0,-10.6))
 	chair(Vector3(1.3,0,1.25),.25)
+	dustbin(Vector3(-4.8,0,2.5))
 
 func desk(pos: Vector3) -> void:
-	box(self, pos+Vector3(0,.78,0), Vector3(1.18,.075,.75), OAK_FINISH, true, false, OAK_TEXTURE)
+	var unit := StaticBody3D.new()
+	unit.set_meta("train_label","desk")
+	add_child(unit)
+	unit.position = pos
+	box(unit, Vector3(0,.78,0), Vector3(1.18,.075,.75), OAK_FINISH, false, false, OAK_TEXTURE)
 	for dx in [-.48,.48]:
 		for dz in [-.27,.27]:
-			box(self, pos+Vector3(dx,.38,dz), Vector3(.065,.76,.065), DARK, true)
-	box(self, pos+Vector3(.21,.84,-.05), Vector3(.23,.035,.31), Color("#37639a"))
+			box(unit, Vector3(dx,.38,dz), Vector3(.065,.76,.065), DARK)
+	var bounds := BoxShape3D.new()
+	bounds.size = Vector3(1.18,.82,.75)
+	collider(unit, Vector3(0,.41,0), bounds)
+	box(unit, Vector3(.21,.84,-.05), Vector3(.23,.035,.31), Color("#37639a")).set_meta("train_label","book")
 
 func scene_window(pos: Vector3, yaw: float) -> void:
 	var unit := Node3D.new()
+	unit.set_meta("train_label","window")
 	add_child(unit)
 	unit.position = pos
 	unit.rotation.y = yaw
@@ -433,6 +447,12 @@ func road() -> void:
 					box(self, Vector3(x-signf(x)*1.73,y,z+dz), Vector3(.07,.82,1.6), Color("#7296aa"))
 			tree_at(Vector3(x-signf(x)*2.6,0,z+5.5))
 	road_car(Vector3(3.48,0,-8.0), Color("#d6d9d8"))
+	large_vehicle(Vector3(-2.0,0,-23.0),"truck",Color("#d6bd86"))
+	large_vehicle(Vector3(2.4,0,-28.0),"bus",Color("#e4b83e"))
+	two_wheeler(Vector3(-6.5,0,-7.0),false)
+	two_wheeler(Vector3(5.7,0,1.0),true)
+	dustbin(Vector3(-7.2,0,-5.0))
+	street_pole(Vector3(-7.5,0,3.0))
 	traffic_signal(Vector3(-4.9,0,-5.9))
 	traffic_signal(Vector3(4.9,0,-2.3))
 	pedestrian(Vector3(-5.6,0,-2.4), Color("#c18048"), Color("#a8755a"))
@@ -454,6 +474,7 @@ func road_car(pos: Vector3, paint: Color, moving := false) -> PhysicsBody3D:
 		stationary_actors.append(body)
 	add_child(body)
 	body.position = pos
+	body.set_meta("train_label","car")
 	box(body, Vector3(0,.59,0), Vector3(1.78,.65,3.9), paint)
 	box(body, Vector3(0,1.04,.12), Vector3(1.58,.46,1.94), paint)
 	box(body, Vector3(0,1.07,-.88), Vector3(1.39,.36,.055), Color("#526b7a"))
@@ -463,8 +484,15 @@ func road_car(pos: Vector3, paint: Color, moving := false) -> PhysicsBody3D:
 		for z in [-1.23,1.23]:
 			var wheel := cylinder(body, Vector3(x,.32,z), .24,.34,.34, DARK)
 			wheel.rotation.z = PI/2
+			var hub := cylinder(body, Vector3(x*1.15,.32,z), .045,.17,.17, Color("#b6c0c5"))
+			hub.rotation.z = PI/2
 		for z in [-1.97,1.97]:
 			box(body, Vector3(x*.8,.65,z), Vector3(.38,.21,.055), Color("#fff0b5") if z>0 else Color("#b22527"), false, true)
+	box(body, Vector3(0,.48,1.97), Vector3(.90,.24,.065), DARK)
+	box(body, Vector3(0,.69,-1.99), Vector3(.44,.16,.045), Color("#e8e9df"))
+	for x in [-.84,.84]:
+		box(body, Vector3(x,.99,.24), Vector3(.055,.075,.50), paint.darkened(.25))
+		box(body, Vector3(x*1.19,1.08,.85), Vector3(.18,.13,.24), DARK)
 	var bounds := BoxShape3D.new()
 	bounds.size = Vector3(1.86,1.4,4.0)
 	collider(body, Vector3(0,.7,0), bounds)
@@ -472,13 +500,18 @@ func road_car(pos: Vector3, paint: Color, moving := false) -> PhysicsBody3D:
 	return body
 
 func traffic_signal(pos: Vector3) -> void:
-	box(self,pos+Vector3(0,1.35,0),Vector3(.13,2.7,.13),DARK,true)
-	box(self,pos+Vector3(0,2.6,0),Vector3(.33,.79,.28),DARK,true)
+	var unit := Node3D.new()
+	unit.set_meta("train_label","traffic light")
+	add_child(unit)
+	unit.position = pos
+	box(unit,Vector3(0,1.35,0),Vector3(.13,2.7,.13),DARK,true)
+	box(unit,Vector3(0,2.6,0),Vector3(.33,.79,.28),DARK,true)
 	for i in range(3):
-		rounded(self,pos+Vector3(0,2.86-i*.25,.15),Vector3(.19,.19,.065),[Color("#b8262c"),Color("#5e5434"),Color("#315645")][i])
+		rounded(unit,Vector3(0,2.86-i*.25,.15),Vector3(.19,.19,.065),[Color("#b8262c"),Color("#5e5434"),Color("#315645")][i])
 
 func tree_at(pos: Vector3) -> void:
 	var trunk := StaticBody3D.new()
+	trunk.set_meta("train_label","tree")
 	add_child(trunk)
 	trunk.position = pos
 	cylinder(trunk,Vector3(0,1.05,0),2.1,.13,.22,Color("#76543c"))
@@ -498,13 +531,13 @@ func park() -> void:
 		for z in [-16.0,-9.0,0.0,7.0]:
 			tree_at(Vector3(x,0,z))
 	for x in [-3.5,3.5]:
-		box(self,Vector3(x,.47,-3),Vector3(1.7,.10,.55),WOOD,true)
-		box(self,Vector3(x,.79,-3.25),Vector3(1.7,.43,.09),WOOD,true)
-		for dx in [-.65,.65]:
-			box(self,Vector3(x+dx,.23,-3),Vector3(.09,.46,.46),DARK,true)
+		bench_at(Vector3(x,0,-3),0.0)
 	planter(Vector3(2.7,0,1.0))
 	pedestrian(Vector3(.8,0,-6.6),Color("#ad5c45"),Color("#a77a58"))
 	chair(Vector3(-1.2,0,-1.2),.15)
+	dustbin(Vector3(2.7,0,2.6))
+	street_pole(Vector3(-2.5,0,-9.5))
+	rail_segment(Vector3(4.0,0,-7.5))
 	for x in [-11.0,11.0]:
 		box(self,Vector3(x,.35,-5),Vector3(.18,.7,32),Color("#788d64"),true)
 	for z in [-21.0,11.0]:
@@ -528,6 +561,7 @@ func _add_scene_motion() -> void:
 
 func add_walking_actor(start: Vector3, end: Vector3, speed_mps: float, phase: float) -> void:
 	var body := AnimatableBody3D.new()
+	body.set_meta("train_label","person")
 	body.sync_to_physics = false
 	add_child(body)
 	body.position = start
@@ -582,3 +616,118 @@ func motion_snapshot() -> Dictionary:
 		if is_instance_valid(body):
 			fixed.append([body.position.x,body.position.z])
 	return {"moving":moving,"stationary":fixed}
+
+func dustbin(pos: Vector3) -> void:
+	var unit := StaticBody3D.new()
+	unit.set_meta("train_label","dustbin")
+	add_child(unit)
+	unit.position = pos
+	cylinder(unit,Vector3(0,.38,0),.76,.28,.23,Color("#357a59"))
+	cylinder(unit,Vector3(0,.77,0),.12,.30,.30,DARK)
+	cylinder(unit,Vector3(0,.84,0),.02,.18,.18,Color("#171b1b"))
+	for x in [-.15,.15]:
+		box(unit,Vector3(x,.77,.26),Vector3(.10,.065,.05),Color("#9ea9a0"))
+	var shape := CylinderShape3D.new()
+	shape.radius=.30
+	shape.height=.84
+	collider(unit,Vector3(0,.42,0),shape)
+
+func bench_at(pos: Vector3,yaw: float) -> void:
+	var unit := StaticBody3D.new()
+	unit.set_meta("train_label","bench")
+	add_child(unit)
+	unit.position=pos
+	unit.rotation.y=yaw
+	box(unit,Vector3(0,.47,0),Vector3(1.7,.10,.55),WOOD)
+	for y in [.64,.76,.88]:
+		box(unit,Vector3(0,y,-.25),Vector3(1.7,.09,.08),OAK_FINISH,false,false,OAK_TEXTURE)
+	for dx in [-.65,.65]:
+		box(unit,Vector3(dx,.23,0),Vector3(.09,.46,.46),DARK)
+		box(unit,Vector3(dx,.68,-.25),Vector3(.055,.48,.06),DARK)
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(1.7,.95,.55)
+	collider(unit,Vector3(0,.475,0),shape)
+
+func street_pole(pos: Vector3) -> void:
+	var unit:=StaticBody3D.new()
+	unit.set_meta("train_label","pole")
+	add_child(unit)
+	unit.position=pos
+	cylinder(unit,Vector3(0,1.8,0),3.6,.055,.09,DARK)
+	box(unit,Vector3(.35,3.58,0),Vector3(.8,.12,.23),DARK)
+	box(unit,Vector3(.58,3.49,0),Vector3(.3,.06,.18),Color("#fff4ce"),false,true)
+	var shape:=CylinderShape3D.new()
+	shape.radius=.1
+	shape.height=3.6
+	collider(unit,Vector3(0,1.8,0),shape)
+
+func rail_segment(pos: Vector3) -> void:
+	var unit:=StaticBody3D.new()
+	unit.set_meta("train_label","railing")
+	add_child(unit)
+	unit.position=pos
+	for x in [-1.5,-.75,0.0,.75,1.5]:
+		box(unit,Vector3(x,.55,0),Vector3(.065,1.1,.065),DARK)
+	for y in [.3,1.05]:
+		box(unit,Vector3(0,y,0),Vector3(3.1,.065,.065),DARK)
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(3.1,1.1,.10)
+	collider(unit,Vector3(0,.55,0),shape)
+
+func large_vehicle(pos: Vector3,kind: String,paint: Color) -> void:
+	var unit:=StaticBody3D.new()
+	unit.set_meta("train_label",kind)
+	add_child(unit)
+	unit.position=pos
+	stationary_actors.append(unit)
+	var is_bus:=kind=="bus"
+	var length:=8.2 if is_bus else 6.7
+	box(unit,Vector3(0,1.2,0),Vector3(2.35,1.3,length),paint)
+	if is_bus:
+		box(unit,Vector3(0,2.25,0),Vector3(2.35,1.25,length),paint)
+		for side in [-1.0,1.0]:
+			for z in [-2.7,-1.4,0.0,1.4,2.7]:
+				box(unit,Vector3(side*1.18,2.23,z),Vector3(.05,.82,1.1),Color("#506d7d"))
+	else:
+		box(unit,Vector3(0,2.0,-1.05),Vector3(2.35,2.1,4.25),Color("#d2d4d2"))
+		box(unit,Vector3(0,2.05,2.15),Vector3(2.35,1.45,1.8),paint)
+	box(unit,Vector3(0,2.2,length*.5),Vector3(2.05,.78,.06),Color("#526b7a"))
+	box(unit,Vector3(0,.75,length*.5),Vector3(1.4,.35,.10),DARK)
+	for side in [-1.0,1.0]:
+		for z in [-length*.34,length*.31]:
+			var tire:=cylinder(unit,Vector3(side*1.08,.48,z),.34,.48,.48,DARK)
+			tire.rotation.z=PI/2
+			var hub:=cylinder(unit,Vector3(side*1.27,.48,z),.06,.22,.22,Color("#bac4c9"))
+			hub.rotation.z=PI/2
+		box(unit,Vector3(side*.83,1.13,length*.5),Vector3(.36,.23,.06),Color("#fff4d1"),false,true)
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(2.6,3.0,length)
+	collider(unit,Vector3(0,1.5,0),shape)
+
+func two_wheeler(pos: Vector3,motorized: bool) -> void:
+	var unit:=StaticBody3D.new()
+	unit.set_meta("train_label","motorcycle" if motorized else "bicycle")
+	add_child(unit)
+	unit.position=pos
+	var radius:=.30 if motorized else .35
+	for z in [-.72,.72]:
+		var tire:=cylinder(unit,Vector3(0,radius,z),.15 if motorized else .065,radius,radius,DARK)
+		tire.rotation.z=PI/2
+		var hub:=cylinder(unit,Vector3(0,radius,z),.16,.09,.09,Color("#c0c5c8"))
+		hub.rotation.z=PI/2
+		for i in range(8):
+			var spoke:=box(unit,Vector3(0,radius,z),Vector3(.035,radius*1.7,.022),Color("#a4aeb3"))
+			spoke.rotation.x=float(i)*PI/8
+	for z in [-.45,.45]:
+		var frame:=box(unit,Vector3(0,.62,z),Vector3(.08,.72,.08),Color("#b74432"))
+		frame.rotation.x= .62 if z>0 else -.62
+	box(unit,Vector3(0,.72,0),Vector3(.09,.09,.85),Color("#b74432"))
+	box(unit,Vector3(0,.96,-.25),Vector3(.24,.10,.34),DARK)
+	box(unit,Vector3(0,1.12,.62),Vector3(.58,.06,.06),DARK)
+	if motorized:
+		rounded(unit,Vector3(0,.74,.23),Vector3(.38,.40,.56),Color("#b74432"))
+		box(unit,Vector3(0,.46,0),Vector3(.4,.4,.48),Color("#555e62"))
+		rounded(unit,Vector3(0,.95,.77),Vector3(.24,.22,.20),Color("#f4efcf"))
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(.55,1.2,2.1)
+	collider(unit,Vector3(0,.6,0),shape)

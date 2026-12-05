@@ -1,0 +1,71 @@
+name: Train Smart Assit campus detector
+on:
+  push:
+    branches: ['codex/smart-assit-rigged-student']
+    paths: ['scripts/train_campus.py','scripts/render_campus.gd','scripts/make_campus_dataset.py','scripts/campus_classes.json','.github/workflows/train-campus.yml']
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: Training images (validation/test additional)
+        default: '480'
+      epochs:
+        description: Fine-tuning epochs
+        default: '20'
+permissions:
+  contents: read
+jobs:
+  training:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install training and renderer dependencies
+        run: |
+          python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install ultralytics==8.3.40 onnx==1.17.0 onnxruntime==1.20.1 'numpy<2'
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          cd "$RUNNER_TEMP"
+          release=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          curl -fsSL --retry 3 -O "$release/SHA512-SUMS.txt"
+          curl -fsSL --retry 3 -O "$release/Godot_v4.3-stable_linux.x86_64.zip"
+          grep '  Godot_v4.3-stable_linux.x86_64.zip$' SHA512-SUMS.txt | sha512sum --check
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          sudo install Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Generate real rendered RGB and instance masks
+        env:
+          FRAMES: ${{ inputs.frames || '480' }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -o pipefail
+          mkdir -p training-data/raw training-results
+          touch training-data/.gdignore training-results/.gdignore
+          godot --headless --path . --editor --import 2>&1 | tee training-results/import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' training-results/import.log; then exit 1; fi
+          xvfb-run -a godot --path . --rendering-method gl_compatibility --script scripts/render_campus.gd -- training-data/raw "$FRAMES" 2>&1 | tee training-results/render.log
+          if grep -E 'SCRIPT ERROR|Parse Error' training-results/render.log; then exit 1; fi
+          python scripts/make_campus_dataset.py training-data/raw training-data/dataset
+      - name: Fine-tune and evaluate held-out data
+        env:
+          EPOCHS: ${{ inputs.epochs || '20' }}
+        run: python scripts/train_campus.py --epochs "$EPOCHS" --device cpu
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-training-evidence
+          path: |
+            training-results/
+            training-data/dataset/coverage.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: campus-detector-validated
+          path: training-results/deployment/
+          if-no-files-found: ignore

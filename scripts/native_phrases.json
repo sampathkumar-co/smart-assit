@@ -399,6 +399,51 @@
       "ahead": "toothbrush detected ahead.",
       "left": "toothbrush detected on your left.",
       "right": "toothbrush detected on your right."
+    },
+    "dustbin": {
+      "ahead": "dustbin detected ahead.",
+      "left": "dustbin detected on your left.",
+      "right": "dustbin detected on your right."
+    },
+    "wall": {
+      "ahead": "wall detected ahead.",
+      "left": "wall detected on your left.",
+      "right": "wall detected on your right."
+    },
+    "door": {
+      "ahead": "door detected ahead.",
+      "left": "door detected on your left.",
+      "right": "door detected on your right."
+    },
+    "window": {
+      "ahead": "window detected ahead.",
+      "left": "window detected on your left.",
+      "right": "window detected on your right."
+    },
+    "pole": {
+      "ahead": "pole detected ahead.",
+      "left": "pole detected on your left.",
+      "right": "pole detected on your right."
+    },
+    "desk": {
+      "ahead": "desk detected ahead.",
+      "left": "desk detected on your left.",
+      "right": "desk detected on your right."
+    },
+    "blackboard": {
+      "ahead": "blackboard detected ahead.",
+      "left": "blackboard detected on your left.",
+      "right": "blackboard detected on your right."
+    },
+    "tree": {
+      "ahead": "tree detected ahead.",
+      "left": "tree detected on your left.",
+      "right": "tree detected on your right."
+    },
+    "railing": {
+      "ahead": "railing detected ahead.",
+      "left": "railing detected on your left.",
+      "right": "railing detected on your right."
     }
   },
   "te": {
@@ -801,6 +846,51 @@
       "ahead": "మీ ముందు వస్తువు గుర్తించబడింది.",
       "left": "మీ ఎడమ వైపు వస్తువు గుర్తించబడింది.",
       "right": "మీ కుడి వైపు వస్తువు గుర్తించబడింది."
+    },
+    "dustbin": {
+      "ahead": "మీ ముందు చెత్త బుట్ట గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు చెత్త బుట్ట గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు చెత్త బుట్ట గుర్తించబడింది."
+    },
+    "wall": {
+      "ahead": "మీ ముందు గోడ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు గోడ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు గోడ గుర్తించబడింది."
+    },
+    "door": {
+      "ahead": "మీ ముందు తలుపు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు తలుపు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు తలుపు గుర్తించబడింది."
+    },
+    "window": {
+      "ahead": "మీ ముందు కిటికీ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు కిటికీ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు కిటికీ గుర్తించబడింది."
+    },
+    "pole": {
+      "ahead": "మీ ముందు స్తంభం గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు స్తంభం గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు స్తంభం గుర్తించబడింది."
+    },
+    "desk": {
+      "ahead": "మీ ముందు బల్ల గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు బల్ల గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు బల్ల గుర్తించబడింది."
+    },
+    "blackboard": {
+      "ahead": "మీ ముందు నల్లబల్ల గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు నల్లబల్ల గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు నల్లబల్ల గుర్తించబడింది."
+    },
+    "tree": {
+      "ahead": "మీ ముందు చెట్టు గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు చెట్టు గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు చెట్టు గుర్తించబడింది."
+    },
+    "railing": {
+      "ahead": "మీ ముందు రైలింగ్ గుర్తించబడింది.",
+      "left": "మీ ఎడమ వైపు రైలింగ్ గుర్తించబడింది.",
+      "right": "మీ కుడి వైపు రైలింగ్ గుర్తించబడింది."
     }
   },
   "hi": {
@@ -1203,6 +1293,51 @@
       "ahead": "आपके सामने वस्तु का पता चला है।",
       "left": "आपके बाईं ओर वस्तु का पता चला है।",
       "right": "आपके दाईं ओर वस्तु का पता चला है।"
+    },
+    "dustbin": {
+      "ahead": "आपके सामने कूड़ादान का पता चला है।",
+      "left": "आपके बाईं ओर कूड़ादान का पता चला है।",
+      "right": "आपके दाईं ओर कूड़ादान का पता चला है।"
+    },
+    "wall": {
+      "ahead": "आपके सामने दीवार का पता चला है।",
+      "left": "आपके बाईं ओर दीवार का पता चला है।",
+      "right": "आपके दाईं ओर दीवार का पता चला है।"
+    },
+    "door": {
+      "ahead": "आपके सामने दरवाज़ा का पता चला है।",
+      "left": "आपके बाईं ओर दरवाज़ा का पता चला है।",
+      "right": "आपके दाईं ओर दरवाज़ा का पता चला है।"
+    },
+    "window": {
+      "ahead": "आपके सामने खिड़की का पता चला है।",
+      "left": "आपके बाईं ओर खिड़की का पता चला है।",
+      "right": "आपके दाईं ओर खिड़की का पता चला है।"
+    },
+    "pole": {
+      "ahead": "आपके सामने खंभा का पता चला है।",
+      "left": "आपके बाईं ओर खंभा का पता चला है।",
+      "right": "आपके दाईं ओर खंभा का पता चला है।"
+    },
+    "desk": {
+      "ahead": "आपके सामने डेस्क का पता चला है।",
+      "left": "आपके बाईं ओर डेस्क का पता चला है।",
+      "right": "आपके दाईं ओर डेस्क का पता चला है।"
+    },
+    "blackboard": {
+      "ahead": "आपके सामने ब्लैकबोर्ड का पता चला है।",
+      "left": "आपके बाईं ओर ब्लैकबोर्ड का पता चला है।",
+      "right": "आपके दाईं ओर ब्लैकबोर्ड का पता चला है।"
+    },
+    "tree": {
+      "ahead": "आपके सामने पेड़ का पता चला है।",
+      "left": "आपके बाईं ओर पेड़ का पता चला है।",
+      "right": "आपके दाईं ओर पेड़ का पता चला है।"
+    },
+    "railing": {
+      "ahead": "आपके सामने रेलिंग का पता चला है।",
+      "left": "आपके बाईं ओर रेलिंग का पता चला है।",
+      "right": "आपके दाईं ओर रेलिंग का पता चला है।"
     }
   }
 }
