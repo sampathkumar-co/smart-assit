@@ -105,10 +105,10 @@ static func should_interrupt(next: Dictionary, old: Dictionary, old_distance: fl
 	var new_tier:=hazard_tier(next)
 	var old_tier:=hazard_tier(old)
 	if new_tier<old_tier:
-		return true
+		return new_tier==0 or elapsed>=750
 	if new_tier!=99 or old_tier!=99:
 		return new_tier==old_tier and elapsed>=400 and hazard_score(next)+.75<hazard_score(old)
-	return float(next["distance_m"])<old_distance
+	return elapsed>=750 and float(next["distance_m"])+.65<old_distance
 
 # Clear, compact road speech. Side indicates measured location, not trajectory.
 static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> String:

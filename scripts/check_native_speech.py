@@ -22,3 +22,49 @@ from native_speech import installed_voices
 with patch("native_speech.sys.platform","darwin"), patch("native_speech.subprocess.check_output",return_value="Voice One    en_IN    # Hello\nVoice Two    te_IN    # నమస్కారం\nVoice Three  hi_IN    # नमस्ते"):
     assert installed_voices()=={"en":"Voice One","te":"Voice Two","hi":"Voice Three"}
 print("Native voice discovery regex checked for all languages")
+
+# Integration test: run the real supervisor against short real subprocesses.
+import json, threading, time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from native_speech import supervise, publish, read, GAP_SECONDS
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    end=threading.Event()
+    events=folder/"events.txt"
+    def fake_command(req,voices):
+        # Child process records actual start time; the second must wait for
+        # cancellation plus a quiet gap, even for an immediate replacement.
+        code="import sys,time; from pathlib import Path; p=Path(sys.argv[1]); f=p.open('a'); f.write(sys.argv[2]+' '+str(time.monotonic())+'\\n'); f.close(); time.sleep(float(sys.argv[3]))"
+        return [sys.executable,"-c",code,str(events),str(req["id"]),".9" if req["id"]==1 else ".15"]
+    def wait_for(predicate,timeout=4):
+        limit=time.monotonic()+timeout
+        while time.monotonic()<limit:
+            if predicate():
+                return
+            time.sleep(.02)
+        raise AssertionError("Speech supervisor timed out")
+    with patch("native_speech.command_for",side_effect=fake_command), patch("native_speech.installed_voices",return_value={}):
+        tick=0
+        def heartbeat():
+            nonlocal_dummy=0
+            while not end.is_set():
+                nonlocal_dummy+=1
+                publish(folder/"speech-valid.json",{"tick":nonlocal_dummy,"keys":["one","two"]})
+                time.sleep(.05)
+        beat=threading.Thread(target=heartbeat)
+        worker=threading.Thread(target=supervise,args=(folder,end))
+        beat.start(); worker.start()
+        try:
+            publish(folder/"speech.json",{"id":1,"key":"one","language":"en","text":"one"})
+            wait_for(lambda:events.exists() and len(events.read_text().splitlines())>=1)
+            sent=time.monotonic()
+            publish(folder/"speech.json",{"id":2,"key":"two","language":"en","text":"two"})
+            wait_for(lambda:len(events.read_text().splitlines())>=2)
+            second=float(events.read_text().splitlines()[1].split()[1])
+            assert second-sent>=GAP_SECONDS-.04,(sent,second)
+            wait_for(lambda:(read(folder/"speech-state.json") or {}).get("result")=="done")
+        finally:
+            end.set(); beat.join(timeout=2); worker.join(timeout=3)
+        assert not worker.is_alive()
+print("Real supervisor replacement and quiet-gap integration test passed")

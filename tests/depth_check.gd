@@ -87,7 +87,7 @@ func _initialize() -> void:
 	var nearby := {"key":"55","label":"dustbin","direction":"right","distance_m":2.3}
 	var distant := {"key":"77","label":"person","direction":"ahead","distance_m":4.5}
 	var selected := Policy.choose([nearby,distant],{}, {},4000)
-	if selected.get("label")!="dustbin" or not Policy.should_interrupt(selected,distant,4.5,600,{}):
+	if selected.get("label")!="dustbin" or not Policy.should_interrupt(selected,distant,4.5,850,{}):
 		push_error("2.3 m dustbin failed to interrupt distant person")
 		quit(1)
 		return
@@ -191,5 +191,9 @@ func _initialize() -> void:
 		push_error("Road side correction failed")
 		quit(1)
 		return
-	print("Hazard priority, nearest follow-up, range and clear road phrase checks passed")
+	if Policy.should_interrupt({"key":"new","label":"chair","direction":"left","distance_m":2.0},{"key":"old","label":"chair","direction":"right","distance_m":2.2},2.2,1000,{}):
+		push_error("Minor nearest change interrupted speech")
+		quit(1)
+		return
+	print("Hazard priority, nearest follow-up, clear road phrases and speech stability checks passed")
 	quit(0)

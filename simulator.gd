@@ -837,7 +837,11 @@ func _native_announce(detections: Array) -> void:
 			if ack.get("result")=="failed":
 				native_alert_caption="Audio output failed: "+native_alert_caption
 			native_current.clear()
-		elif not matching and now-int(native_current["sent"])>850:
+		# A request can legitimately be waiting for the audio lock or quiet gap.
+		# Do not abandon it and start another phrase before acknowledgement.
+		elif not matching and now-int(native_current["sent"])>14000:
+			native_speech_id+=1
+			_native_write("speech.json",{"id":native_speech_id,"text":""})
 			native_current.clear()
 	var available := AlertPolicy.choose(detections,native_history,native_attempts,now)
 	if not native_current.is_empty():
@@ -856,7 +860,7 @@ func _native_announce(detections: Array) -> void:
 			var closest:=AlertPolicy.ordinary_target(detections)
 			# Even if its cooldown prevents speech, a nearer ordinary object
 			# invalidates a farther ordinary announcement.
-			if AlertPolicy.hazard_tier(old)==99 and AlertPolicy.hazard_tier(current)==99 and not closest.is_empty() and closest["key"]!=old["key"]:
+			if AlertPolicy.hazard_tier(old)==99 and AlertPolicy.hazard_tier(current)==99 and not closest.is_empty() and closest["key"]!=old["key"] and float(closest["distance_m"])+.65<float(current["distance_m"]):
 				replacement=true
 			replacement=replacement or AlertPolicy.should_interrupt(available,old,float(current["distance_m"]),now-int(native_current["sent"]),native_history)
 		if still_current and not replacement:

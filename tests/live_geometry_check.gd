@@ -30,7 +30,7 @@ func _run() -> void:
 		push_error("Actual geometry did not prioritize nearby right dustbin: "+str(live))
 		quit(1)
 		return
-	if absf(float(chosen.get("distance_m",0))-2.3)>.2 or not Policy.should_interrupt(chosen,{"key":str(person_body.get_rid().get_id()),"label":"person","direction":"ahead"},4.5,650,{}):
+	if absf(float(chosen.get("distance_m",0))-2.3)>.2 or not Policy.should_interrupt(chosen,{"key":str(person_body.get_rid().get_id()),"label":"person","direction":"ahead"},4.5,850,{}):
 		push_error("2.3 m geometry or interruption regression: "+str(chosen))
 		quit(1)
 		return
