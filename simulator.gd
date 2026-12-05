@@ -122,6 +122,7 @@ func _ready() -> void:
 		add_child(language_picker)
 	else:
 		language_status.text = "English is selected (automated test)."
+		language_status.hide()
 
 func _language_chosen(_code: String, confirmation: String) -> void:
 	language_status.text = confirmation
