@@ -66,7 +66,9 @@ jobs:
           python scripts/export_model.py
           npm run build:web
       - name: Verify real detector against known photo
-        run: python scripts/check_model.py
+        run: |
+          python scripts/check_model.py
+          python scripts/check_native_detector.py
       - name: Prepare Chromium
         shell: bash
         run: |

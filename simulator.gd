@@ -488,7 +488,7 @@ func _stop_ai() -> void:
 	_clear_analysis()
 
 func _capture_matches_camera() -> bool:
-	return analyzed_seq >= 0 and player.position.distance_to(analyzed_position) < .17 and Vector2(player.rotation.y, pitch).distance_to(analyzed_angles) < .09
+	return analyzed_seq >= 0 and analyzed_image != null and analyzed_image.get_size() == view.size and player.position.distance_to(analyzed_position) < .17 and Vector2(player.rotation.y, pitch).distance_to(analyzed_angles) < .09
 
 func _process(delta: float) -> void:
 	if scene_switching:
@@ -605,7 +605,8 @@ func _process(delta: float) -> void:
 	seq += 1
 	pending = true
 	var bridge_frame: Image = image.duplicate()
-	bridge_frame.resize(BRIDGE_SIZE.x, BRIDGE_SIZE.y, Image.INTERPOLATE_BILINEAR)
+	var ratio := minf(640.0/bridge_frame.get_width(), 480.0/bridge_frame.get_height()) if camera_only else minf(640.0/bridge_frame.get_width(),360.0/bridge_frame.get_height())
+	bridge_frame.resize(maxi(1,roundi(bridge_frame.get_width()*ratio)), maxi(1,roundi(bridge_frame.get_height()*ratio)), Image.INTERPOLATE_BILINEAR)
 	if web != null:
 		web.smartAssistSubmit(Marshalls.raw_to_base64(bridge_frame.save_png_to_buffer()), seq)
 	else:
@@ -700,6 +701,11 @@ func _stop_native() -> void:
 	if native_pid > 0 and OS.is_process_running(native_pid):
 		OS.kill(native_pid)
 	native_pid = -1
+	if not native_folder.is_empty():
+		for name in DirAccess.get_files_at(native_folder):
+			DirAccess.remove_absolute(native_folder.path_join(name))
+		DirAccess.remove_absolute(native_folder)
+		native_folder = ""
 
 func _exit_tree() -> void:
 	_stop_native()
