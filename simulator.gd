@@ -804,20 +804,24 @@ func _native_live_update() -> void:
 		if native_tracks.has(id):
 			native_tracks[id]["last_live"]=now
 	detections=Traffic.update(detections,traffic_memory,now,player.velocity.length(),road_mode)
+	# Keep all tracks for classification and range updates, but only the single
+	# closest measured candidate is eligible for speech and the live HUD.
+	var closest := AlertPolicy.nearest(detections)
+	var focus: Array = [] if closest.is_empty() else [closest]
 	var keys: Array = []
 	if voice.button_pressed:
-		for d in detections:
+		for d in focus:
 			keys.append(d["key"])
 	native_heartbeat += 1
 	_native_write("speech-valid.json",{"tick":native_heartbeat,"keys":keys})
 	if not voice.button_pressed:
 		return
 	var lines: PackedStringArray = []
-	for d in detections.slice(0,4):
+	for d in focus:
 		var motion_text := " · approaching" if bool(d.get("approaching",false)) else ""
 		lines.append("%s  ·  %s  ·  %.1f m%s" % [d["label"],d["direction"],float(d["distance_m"]),motion_text])
 	result.text="\n".join(lines) if not lines.is_empty() else "No current measured obstacle."
-	_native_announce(detections)
+	_native_announce(focus)
 
 func _native_announce(detections: Array) -> void:
 	var now := Time.get_ticks_msec()
@@ -852,6 +856,7 @@ func _native_announce(detections: Array) -> void:
 		native_speech_id += 1
 		_native_write("speech.json",{"id":native_speech_id,"text":""})
 		native_current.clear()
+		native_alert_caption=""
 	if available.is_empty():
 		return
 	var key := str(available["key"])

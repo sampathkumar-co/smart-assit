@@ -65,8 +65,8 @@ func _initialize() -> void:
 	var person := {"key":"77","label":"person","direction":"ahead","distance_m":1.6}
 	var dustbin := {"key":"55","label":"dustbin","direction":"left","distance_m":2.0}
 	var history := {"77":{"label":"person","direction":"ahead","distance_m":2.2,"at":1000}}
-	if Policy.choose([person,dustbin],history,{},4000).get("label")!="dustbin":
-		push_error("Repeated person starved a new nearby object")
+	if not Policy.choose([person,dustbin],history,{},4000).is_empty():
+		push_error("Farther dustbin spoke during closest person cooldown")
 		quit(1)
 		return
 	var unknown := Depth.current_candidates({},hits,tracks,17000)
@@ -121,5 +121,27 @@ func _initialize() -> void:
 		push_error("Generic alert did not upgrade to recognized chair")
 		quit(1)
 		return
-	print("Depth, live visibility, fairness, 2.3 m preemption, chair label continuity and generic-to-named upgrade checks passed")
+	var far_traffic := {"key":"traffic","label":"car","direction":"right","distance_m":5.0,"approaching":true,"time_to_near_s":.9}
+	var nearest_chair := {"key":"chair","label":"chair","direction":"left","distance_m":.8}
+	if Policy.choose([far_traffic,nearest_chair],{}, {},4000).get("key")!="chair":
+		push_error("Farther approaching traffic displaced closest chair")
+		quit(1)
+		return
+	if not Policy.choose([far_traffic,nearest_chair],{"chair":{"label":"chair","direction":"left","distance_m":.8,"at":3900}}, {},4000).is_empty():
+		push_error("Closest cooldown allowed farther announcement")
+		quit(1)
+		return
+	if Policy.choose([far_traffic],{}, {},4100).get("key")!="traffic":
+		push_error("Next closest failed after previous object left")
+		quit(1)
+		return
+	if not Policy.should_interrupt(nearest_chair,far_traffic,5.0,100,{}):
+		push_error("Farther active alert was not interrupted")
+		quit(1)
+		return
+	if not Policy.nearest([{"key":"invalid","distance_m":null},{"key":"nan","distance_m":NAN}]).is_empty():
+		push_error("Invalid distances accepted")
+		quit(1)
+		return
+	print("Strict nearest-only, cooldown silence, road distance priority, switching, label retention and range checks passed")
 	quit(0)

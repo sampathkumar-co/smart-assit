@@ -66,8 +66,12 @@ func _run() -> void:
 		quit(1)
 		return
 	var chosen:=Policy.choose(live,{}, {},1500)
-	if chosen.get("key")!=str(rid) or not Policy.should_interrupt(chosen,{"key":"stationary","label":"bench","direction":"left"},3.0,600,{}):
+	if chosen.get("key")!=str(rid) or not Policy.should_interrupt(chosen,{"key":"stationary","label":"bench","direction":"left"},10.0,600,{}):
 		push_error("Approaching right car priority failed")
+		quit(1)
+		return
+	if Policy.should_interrupt(chosen,{"key":"near","label":"bench","direction":"left"},3.0,600,{}):
+		push_error("Farther approaching car interrupted nearer obstacle in closest-only mode")
 		quit(1)
 		return
 	var phrase:=Policy.phrase_for(chosen,"en",{"car":{"right":"car detected on your right."}})
