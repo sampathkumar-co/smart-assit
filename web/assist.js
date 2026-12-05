@@ -98,26 +98,69 @@ if(typeof window!=="undefined"){
     selectedLanguage=code;
     languageState.selected=code;languageState.message=LANGUAGES[code].confirmed;languageState.listening=false;
     if(recognition){const old=recognition;recognition=null;try{old.abort();}catch(_){}}
+    if(retryTimer!==null)clearTimeout(retryTimer);
     speakSelection(LANGUAGES[code].confirmed,code);
     return true;
   };
+  let selectionStarted=false, retryTimer=null, attempts=0, activationNeeded=false;
+  const selectionPrompt="Please say your preferred language. Telugu, English, or Hindi.";
+  function retryLanguage(){
+    if(languageState.selected||activationNeeded)return;
+    if(++attempts>=5){languageState.message="Language not recognized. Reload the page and speak again.";return;}
+    retryTimer=setTimeout(()=>promptAndListen("Language not recognized. Please say Telugu, English, or Hindi."),650);
+  }
+  function requireActivation(message){
+    activationNeeded=true;
+    languageState.listening=false;
+    languageState.message=message+" Press any key or tap once to enable microphone and audio, then speak your language.";
+  }
+  function promptAndListen(text){
+    if(languageState.selected)return;
+    languageState.message=text;
+    if(!("speechSynthesis" in window)){window.smartAssistListenLanguage();return;}
+    const u=new SpeechSynthesisUtterance(text);
+    setVoiceLanguage(u,"en");
+    let completed=false;
+    let watchdog=null;
+    const finish=()=>{if(completed)return;completed=true;clearTimeout(watchdog);window.smartAssistListenLanguage();};
+    u.onend=finish;
+    u.onerror=e=>{if(completed)return;completed=true;clearTimeout(watchdog);if(e.error==="not-allowed")requireActivation("Browser audio needs permission.");else window.smartAssistListenLanguage();};
+    speechSynthesis.cancel();
+    watchdog=setTimeout(()=>{if(completed)return;completed=true;speechSynthesis.cancel();window.smartAssistListenLanguage();},12000);
+    speechSynthesis.speak(u);
+  }
+  window.smartAssistBeginLanguageSelection=()=>{
+    if(selectionStarted)return;
+    selectionStarted=true;
+    const activate=()=>{
+      if(!activationNeeded||languageState.selected)return;
+      activationNeeded=false;attempts=0;promptAndListen(selectionPrompt);
+    };
+    window.addEventListener?.("pointerdown",activate);
+    window.addEventListener?.("keydown",activate);
+    promptAndListen(selectionPrompt);
+  };
   window.smartAssistListenLanguage=()=>{
     const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!Recognition){languageState.message="Voice selection unavailable in this browser. Select a button.";return;}
-    if(recognition)return;
-    if("speechSynthesis" in window)speechSynthesis.cancel();
+    if(!Recognition){languageState.message="Voice recognition unavailable. Open this application in a supported Chrome browser.";return;}
+    if(recognition||languageState.selected)return;
     const r=new Recognition();recognition=r;r.lang="en-IN";r.continuous=false;r.interimResults=false;r.maxAlternatives=3;
-    languageState.listening=true;languageState.message="Listening. Say Telugu, English, or Hindi.";
+    languageState.listening=true;languageState.message="Listening now. Say Telugu, English, or Hindi.";
     r.onresult=e=>{
       if(recognition!==r)return;
       const candidates=Array.from(e.results[e.resultIndex]||[]);
       const code=candidates.map(c=>parseLanguage(c.transcript)).find(Boolean);
       if(code)window.smartAssistSelectLanguage(code);
-      else languageState.message="Language not recognized. Try again or select a button.";
+      else languageState.message="Language not recognized.";
     };
-    r.onerror=()=>{if(recognition===r){languageState.message="Microphone or recognition unavailable. Select a button.";languageState.listening=false;recognition=null;}};
-    r.onend=()=>{if(recognition===r){recognition=null;languageState.listening=false;if(languageState.message.startsWith("Listening"))languageState.message="No language heard. Try again or select a button.";}}
-    try{r.start();}catch(_){r.onerror();}
+    r.onerror=e=>{
+      if(recognition!==r)return;
+      languageState.listening=false;
+      if(e.error==="not-allowed"||e.error==="service-not-allowed")requireActivation("Microphone access is required. Allow it in Chrome settings.");
+      else if(e.error==="audio-capture"||e.error==="network"){activationNeeded=true;languageState.message="Microphone or network unavailable. Check the connection and reload.";}
+    };
+    r.onend=()=>{if(recognition!==r)return;recognition=null;languageState.listening=false;retryLanguage();};
+    try{r.start();}catch(_){recognition=null;requireActivation("Could not start microphone.");}
   };
 
   function say(message,force=false){

@@ -38,6 +38,16 @@ In one terminal run `python -m http.server 8765 --bind 127.0.0.1 --directory bui
 - Review the milestone checklist, verified behavior, and evidence. [Milestone report](docs/MILESTONE.md)
 - Follow the Pages setup and walkthrough. [Deployment and demo](docs/DEMO.md)
 
-## Language selection
+## Voice-only language selection
 
-On startup, select Telugu, English, or Hindi before using the simulator. The selected language is confirmed visually and spoken using an available OS/browser voice. The Web build also offers a microphone button for recognizing language names (browser support and permission required); button selection works without microphone access. Subsequent AI announcements use the selected language; less-common object classes use a generic localized object description. Native Godot is still a movement-only preview with language-selection speech. Chrome is recommended for browser voice recognition. If a matching voice is unavailable, install one in your operating system; browser speech may depend on the OS or online services.
+At startup, Smart Assit speaks the three choices, then listens for the spoken name Telugu, English, or Hindi. No language buttons are shown. The recognized language is confirmed aloud and subsequent browser AI announcements use it. An unrecognized name triggers another spoken prompt. The browser may require one initial interaction to unlock audio or allow microphone permission; that interaction never selects a language. Chrome is recommended.
+
+For native macOS Godot preview, install the microphone helper once from the repository directory:
+
+```bash
+python3 -m venv .voice-venv
+.voice-venv/bin/python -m pip install -r scripts/voice-requirements.txt
+open -a Godot project.godot
+```
+
+Run the scene with F5. Allow microphone access in macOS System Settings > Privacy & Security > Microphone if asked. Wait for the prompt and tone, then speak the name. The helper records a five-second sample and uses the online Google speech recognition service; the audio is sent to that service, not stored by Smart Assit. Local macOS speech voices are preferred, with online gTTS as a fallback. Internet access is required for recognition. Native Godot remains movement-only after language selection; full AI uses the web build. The browser may use its platform speech service and matching voice availability varies.
