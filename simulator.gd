@@ -6,6 +6,9 @@ var language_picker: Control
 var language_status: Label
 var conversation_status: Label
 var voice_poll := 0.0
+var current_scene := "corridor"
+var environment_status: Label
+var scene_actions: HBoxContainer
 const Campus = preload("res://campus.gd")
 const VIEW_SIZE := Vector2i(896, 504)
 const BRIDGE_SIZE := Vector2i(640, 360)
@@ -99,6 +102,11 @@ func _ready() -> void:
 	screen.add_child(overlay)
 	label(left, "WASD move   ·   Arrow keys look   ·   R reset", 15, MUTED)
 	label(left, "Research prototype. A missed detection does not establish a clear path.", 14, MUTED)
+	scene_actions = HBoxContainer.new()
+	left.add_child(scene_actions)
+	environment_status = label(scene_actions, "Corridor", 14, MINT)
+	for item in ["corridor", "classroom", "road", "park"]:
+		button(scene_actions, str(item).capitalize(), _switch_scene.bind(str(item)))
 	conversation_status = label(left, "Voice assistant: awaiting language selection", 14, MUTED)
 	conversation_status.max_lines_visible = 2
 
@@ -158,6 +166,7 @@ func _ready() -> void:
 		language_status.text = "English is selected (automated test)."
 		language_status.hide()
 		conversation_status.hide()
+		scene_actions.hide()
 
 func _language_chosen(_code: String, confirmation: String) -> void:
 	language_status.text = confirmation
@@ -166,6 +175,28 @@ func _language_chosen(_code: String, confirmation: String) -> void:
 		_start_ai()
 	else:
 		conversation_status.text = "Native preview: use Web for conversational AI."
+
+func _switch_scene(kind: String) -> void:
+	if kind not in ["corridor", "classroom", "road", "park"] or kind == current_scene:
+		return
+	if is_instance_valid(language_picker) and language_picker.visible:
+		return
+	var restart := active
+	if web != null:
+		web.smartAssistSceneChanged()
+	if active:
+		_stop_ai()
+	# Remove the old world from the viewport before constructing the next.
+	view.remove_child(campus)
+	campus.queue_free()
+	campus = Campus.new()
+	campus.set("scene_kind", kind)
+	view.add_child(campus)
+	current_scene = kind
+	environment_status.text = kind.capitalize()
+	_build_player()
+	if restart:
+		_start_ai()
 
 func style(color: Color, radius: int, padding: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -228,7 +259,7 @@ func _build_player() -> void:
 	_reset()
 
 func _reset() -> void:
-	player.position = SPAWN
+	player.position = Vector3(-5.5,.015,4) if current_scene == "road" else SPAWN
 	player.rotation = Vector3.ZERO
 	player.velocity = Vector3.ZERO
 	pitch = 0.0
@@ -330,6 +361,10 @@ func _process(delta: float) -> void:
 			var dialogue = JSON.parse_string(str(web.smartAssistConversationState()))
 			if dialogue is Dictionary:
 				conversation_status.text = "Voice: " + str(dialogue.get("status", "")) + " | " + str(dialogue.get("reply", ""))
+				var action = dialogue.get("action")
+				if action is Dictionary:
+					web.smartAssistConsumeAction(int(action.get("id", 0)))
+					_switch_scene(str(action.get("scene", "")))
 				var code := str(dialogue.get("language", "en"))
 				if is_instance_valid(language_picker) and not language_picker.visible:
 					language_status.text = "Language: " + str({"en":"English", "te":"Telugu", "hi":"Hindi"}.get(code, code))

@@ -51,3 +51,11 @@ open -a Godot project.godot
 ```
 
 Run the scene with F5. Allow microphone access in macOS System Settings > Privacy & Security > Microphone if asked. Wait for the prompt and tone, then speak the name. The helper records a five-second sample and uses the online Google speech recognition service; the audio is sent to that service, not stored by Smart Assit. Local macOS speech voices are preferred, with online gTTS as a fallback. Internet access is required for recognition. Native Godot remains movement-only after language selection; full AI uses the web build. The browser may use its platform speech service and matching voice availability varies.
+
+## Multi-environment and multilingual assistant
+
+The enhanced branch provides four collision-enabled procedural environments: corridor, classroom, road (static cars, crossing markings and pedestrians), and park. Switch from the environment toolbar or ask the browser voice assistant to change environments. The native macOS preview supports the environments and initial language selection only.
+
+After the initial spoken confirmation, the web version starts AI and resumes speech recognition in the selected locale. Recognition pauses while the application speaks, then resumes. Example commands: "What is ahead?", "How many people?", "Switch to Hindi", "Open classroom", "Stop announcements", "Resume announcements". Telugu examples: "నా ముందు ఏముంది?", "హిందీ భాషకు మార్చు", "రోడ్డు తెరువు". Hindi examples: "सामने क्या है?", "तेलुगु भाषा चुनो", "कक्षा खोलो".
+
+This is a bounded intent-based dialogue, not an unrestricted LLM. Answers use recent actual YOLO detections from the current camera pose; unknown/stale detections and unsupported distance or safe-navigation requests receive explicit limitations. No environment metadata is supplied to the model. Speech recognition uses browser speech services and may require connectivity and microphone permission. No real-world safety claim is made. Road vehicles are static at this stage.

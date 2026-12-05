@@ -15,6 +15,7 @@ var materials: Dictionary = {}
 var walker: AnimatableBody3D
 var student_animation: AnimationPlayer
 var walk_time := 0.0
+var scene_kind := "corridor"
 
 func _ready() -> void:
 	var environment := WorldEnvironment.new()
@@ -30,6 +31,16 @@ func _ready() -> void:
 	sun.light_color = Color("#fff2dd")
 	sun.light_energy = .71
 	add_child(sun)
+	if scene_kind != "corridor":
+		environment.environment.background_color = Color("#a8c9e4")
+		environment.environment.ambient_light_energy = .82
+		sun.light_energy = .85
+		match scene_kind:
+			"classroom": classroom()
+			"road": road()
+			"park": park()
+		batch_static_meshes()
+		return
 
 	var floor := StaticBody3D.new()
 	add_child(floor)
@@ -340,6 +351,8 @@ func pedestrian(pos: Vector3, shirt: Color, skin: Color) -> void:
 		rounded(arm, Vector3(0,-.33,.019), Vector3(.106,.29,.114), shirt.darkened(.06))
 		rounded(arm, Vector3(0,-.485,.035), Vector3(.091,.114,.097), skin)
 func _physics_process(delta: float) -> void:
+	if not is_instance_valid(walker) or not is_instance_valid(student_animation):
+		return
 	walk_time += delta
 	var phase := walk_time * .68
 	walker.position.x = 1.03 - cos(phase) * .50
@@ -347,3 +360,141 @@ func _physics_process(delta: float) -> void:
 	var tangent := Vector2(sin(phase) * .50, cos(phase) * .92)
 	walker.rotation.y = atan2(tangent.x, tangent.y)
 	student_animation.speed_scale = .74 + .28 * tangent.length()
+
+
+func classroom() -> void:
+	box(self, Vector3(0,-.12,-3), Vector3(12,.24,18), Color("#e0d9ca"), true)
+	var tiles := PlaneMesh.new()
+	tiles.size = Vector2(11.9,17.9)
+	mesh_at(self,tiles,Vector3(0,.008,-3),Color.WHITE,false,FLOOR_TEXTURE)
+	box(self, Vector3(0,3.7,-3), Vector3(12,.15,18), Color("#f5f2e9"))
+	for x in [-6.0,6.0]:
+		box(self, Vector3(x,1.8,-3), Vector3(.18,3.6,18), Color("#eae5d8"), true)
+		box(self, Vector3(x-signf(x)*.11,.45,-3), Vector3(.04,.9,18), Color("#829b98"))
+	for z in [-12.0,6.0]:
+		box(self, Vector3(0,1.8,z), Vector3(12,3.6,.18), Color("#eae5d8"), true)
+	box(self, Vector3(0,1.85,-11.82), Vector3(7,1.75,.12), Color("#2c5350"))
+	box(self, Vector3(0,.94,-11.72), Vector3(7.2,.09,.19), WOOD)
+	signboard(self, Vector3(0,2.90,-11.70), "COMPUTER SCIENCE CLASSROOM", DARK, .004)
+	signboard(self, Vector3(0,1.85,-11.70), "ARTIFICIAL INTELLIGENCE", Color("#f4f3dc"), .004)
+	for row in range(3):
+		var z := -1.0 - row*2.7
+		for x in [-3.2,3.2]:
+			for dx in [-.70,.70]:
+				desk(Vector3(x+dx,0,z))
+				chair(Vector3(x+dx,0,z+.82), PI)
+	for z in [-8.0,-3.0,2.0]:
+		scene_window(Vector3(5.85,1.95,z), -PI/2)
+		box(self, Vector3(0,3.53,z), Vector3(3.4,.08,.35), Color("#fff8e8"), false, true)
+	desk(Vector3(-2.0,0,-9.4))
+	pedestrian(Vector3(.9,0,-8.9), Color("#456caa"), Color("#ad795b"))
+	planter(Vector3(-5.15,0,-10.6))
+	chair(Vector3(1.3,0,1.25),.25)
+
+func desk(pos: Vector3) -> void:
+	box(self, pos+Vector3(0,.78,0), Vector3(1.18,.075,.75), OAK_FINISH, true, false, OAK_TEXTURE)
+	for dx in [-.48,.48]:
+		for dz in [-.27,.27]:
+			box(self, pos+Vector3(dx,.38,dz), Vector3(.065,.76,.065), DARK, true)
+	box(self, pos+Vector3(.21,.84,-.05), Vector3(.23,.035,.31), Color("#37639a"))
+
+func scene_window(pos: Vector3, yaw: float) -> void:
+	var unit := Node3D.new()
+	add_child(unit)
+	unit.position = pos
+	unit.rotation.y = yaw
+	box(unit, Vector3.ZERO, Vector3(3.1,1.6,.08), TRIM)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.94,1.44)
+	mesh_at(unit, quad, Vector3(0,0,.06), Color.WHITE, true, COURTYARD_TEXTURE)
+	for x in [-.75,0.0,.75]:
+		box(unit, Vector3(x,0,.09), Vector3(.05,1.45,.04), TRIM)
+
+func road() -> void:
+	box(self, Vector3(0,-.15,-12), Vector3(24,.30,48), Color("#757e74"), true)
+	box(self, Vector3(0,.012,-12), Vector3(9,.024,48), Color("#41474c"))
+	for x in [-6.2,6.2]:
+		box(self, Vector3(x,.035,-12), Vector3(3.3,.07,48), Color("#d9d5cb"))
+		box(self, Vector3(signf(x)*4.55,.08,-12), Vector3(.22,.16,48), Color("#c9c5bb"))
+	for z in range(-34,11,5):
+		box(self, Vector3(0,.031,z), Vector3(.14,.014,2.6), Color("#f2d477"))
+	for x in range(-4,5):
+		box(self, Vector3(x,.035,-4), Vector3(.52,.015,2.4), Color("#f4f3eb"))
+	for x in [-10.0,10.0]:
+		for z in [-27.0,-13.0,1.0]:
+			box(self, Vector3(x,3.0,z), Vector3(3.4,6,10), Color("#ded9ce"), true)
+			for y in [1.5,3.7,5.1]:
+				for dz in [-3.0,0.0,3.0]:
+					box(self, Vector3(x-signf(x)*1.73,y,z+dz), Vector3(.07,.82,1.6), Color("#7296aa"))
+			tree_at(Vector3(x-signf(x)*2.6,0,z+5.5))
+	road_car(Vector3(-2.15,0,-9.5), Color("#c74a38"))
+	road_car(Vector3(2.2,0,-17), Color("#4076a8"))
+	road_car(Vector3(2.2,0,1.1), Color("#d6d9d8"))
+	traffic_signal(Vector3(-4.9,0,-5.9))
+	traffic_signal(Vector3(4.9,0,-2.3))
+	pedestrian(Vector3(-5.6,0,-2.4), Color("#c18048"), Color("#a8755a"))
+	pedestrian(Vector3(5.6,0,-8.1), Color("#43679a"), Color("#79533f"))
+	pedestrian(Vector3(-.8,0,-3.4), Color("#f0c166"), Color("#9e6e50"))
+	for x in [-12.0,12.0]:
+		box(self, Vector3(x,.45,-12), Vector3(.2,.9,48), Color("#a1b29d"), true)
+	for z in [-36.0,12.0]:
+		box(self, Vector3(0,.45,z), Vector3(24,.9,.2), Color("#a1b29d"), true)
+
+func road_car(pos: Vector3, paint: Color) -> void:
+	var body := StaticBody3D.new()
+	add_child(body)
+	body.position = pos
+	box(body, Vector3(0,.59,0), Vector3(1.78,.65,3.9), paint)
+	box(body, Vector3(0,1.04,.12), Vector3(1.58,.46,1.94), paint)
+	box(body, Vector3(0,1.07,-.88), Vector3(1.39,.36,.055), Color("#526b7a"))
+	box(body, Vector3(0,1.07,1.11), Vector3(1.39,.36,.055), Color("#526b7a"))
+	for x in [-.79,.79]:
+		box(body, Vector3(x,1.08,.12), Vector3(.035,.33,1.63), Color("#526b7a"))
+		for z in [-1.23,1.23]:
+			var wheel := cylinder(body, Vector3(x,.32,z), .24,.34,.34, DARK)
+			wheel.rotation.z = PI/2
+		for z in [-1.97,1.97]:
+			box(body, Vector3(x*.8,.65,z), Vector3(.38,.21,.055), Color("#fff0b5") if z>0 else Color("#b22527"), false, true)
+	var bounds := BoxShape3D.new()
+	bounds.size = Vector3(1.86,1.4,4.0)
+	collider(body, Vector3(0,.7,0), bounds)
+	contact_shadow(body, Vector2(2.2,4.3))
+
+func traffic_signal(pos: Vector3) -> void:
+	box(self,pos+Vector3(0,1.35,0),Vector3(.13,2.7,.13),DARK,true)
+	box(self,pos+Vector3(0,2.6,0),Vector3(.33,.79,.28),DARK,true)
+	for i in range(3):
+		rounded(self,pos+Vector3(0,2.86-i*.25,.15),Vector3(.19,.19,.065),[Color("#b8262c"),Color("#5e5434"),Color("#315645")][i])
+
+func tree_at(pos: Vector3) -> void:
+	var trunk := StaticBody3D.new()
+	add_child(trunk)
+	trunk.position = pos
+	cylinder(trunk,Vector3(0,1.05,0),2.1,.13,.22,Color("#76543c"))
+	var bounds := CylinderShape3D.new()
+	bounds.radius = .22
+	bounds.height = 2.1
+	collider(trunk,Vector3(0,1.05,0),bounds)
+	for dx in [-.6,.6]:
+		rounded(trunk,Vector3(dx,2.7,0),Vector3(1.8,2.2,1.9),Color("#5e884c"))
+	rounded(trunk,Vector3(0,3.5,0),Vector3(1.9,1.6,1.9),Color("#719c56"))
+
+func park() -> void:
+	box(self,Vector3(0,-.15,-5),Vector3(22,.30,32),Color("#7fa36a"),true)
+	box(self,Vector3(0,.015,-5),Vector3(3.6,.03,32),Color("#d5c9ad"))
+	box(self,Vector3(0,.020,-6),Vector3(22,.04,2.6),Color("#d5c9ad"))
+	for x in [-8.0,8.0]:
+		for z in [-16.0,-9.0,0.0,7.0]:
+			tree_at(Vector3(x,0,z))
+	for x in [-3.5,3.5]:
+		box(self,Vector3(x,.47,-3),Vector3(1.7,.10,.55),WOOD,true)
+		box(self,Vector3(x,.79,-3.25),Vector3(1.7,.43,.09),WOOD,true)
+		for dx in [-.65,.65]:
+			box(self,Vector3(x+dx,.23,-3),Vector3(.09,.46,.46),DARK,true)
+	planter(Vector3(2.7,0,1.0))
+	pedestrian(Vector3(.8,0,-6.6),Color("#ad5c45"),Color("#a77a58"))
+	chair(Vector3(-1.2,0,-1.2),.15)
+	for x in [-11.0,11.0]:
+		box(self,Vector3(x,.35,-5),Vector3(.18,.7,32),Color("#788d64"),true)
+	for z in [-21.0,11.0]:
+		box(self,Vector3(0,.35,z),Vector3(22,.7,.18),Color("#788d64"),true)
