@@ -75,9 +75,24 @@ func _run() -> void:
 		quit(1)
 		return
 	var phrase:=Policy.phrase_for(chosen,"en",{"car":{"right":"car detected on your right."}})
-	if not phrase.begins_with("Car approaching from your right"):
+	if not phrase.contains("Car on your right, getting closer"):
 		push_error("Traffic wording failed: "+phrase)
 		quit(1)
 		return
-	print("240-degree shared-world side views, stationary left car, closing right car, and traffic speech policy passed")
+	# Receding returns must not generate a new "getting closer" warning.
+	var opening: Array=[]
+	for i in range(5):
+		right.position.x=7.0+float(i)*.6
+		await physics_frame
+		await physics_frame
+		var now:=1600+i*100
+		for key in tracks:
+			tracks[key]["last_live"]=now
+		opening=Traffic.update(Depth.current_candidates({},Depth.body_hits(player,true,true),tracks,now,{},true),memory,now,0.0,true)
+	for d in opening:
+		if d["key"]==str(rid) and bool(d["approaching"]):
+			push_error("Receding car incorrectly described as approaching")
+			quit(1)
+			return
+	print("240-degree side views, lateral traffic, concise warnings and receding motion checks passed")
 	quit(0)

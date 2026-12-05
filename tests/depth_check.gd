@@ -163,5 +163,33 @@ func _initialize() -> void:
 		push_error("Cooldown allowed irrelevant farther object")
 		quit(1)
 		return
-	print("Hazard first, nearest ordinary follow-up, hazard preemption, ordinary cooldown and range checks passed")
+	var road_car: Dictionary={"key":"car","label":"car","direction":"right","distance_m":7.2,"approaching":true,"time_to_near_s":2.0,"road_mode":true}
+	var road_templates: Dictionary={"car":{"right":"car detected on your right."}}
+	if Policy.phrase_for(road_car,"en",road_templates)!="Car on your right, getting closer, about 7 meters.":
+		push_error("Clear road wording failed")
+		quit(1)
+		return
+	road_car["approaching"]=false
+	if Policy.phrase_for(road_car,"en",road_templates)!="Car on your right, about 7 meters.":
+		push_error("Stationary road wording failed")
+		quit(1)
+		return
+	road_car["direction"]="ahead"
+	road_car["distance_m"]=.6
+	road_templates["car"]["ahead"]="car detected ahead."
+	if Policy.phrase_for(road_car,"en",road_templates)!="Caution. Car ahead, very close.":
+		push_error("Immediate danger wording failed")
+		quit(1)
+		return
+	var last_road: Dictionary={"key":"pole","label":"pole","direction":"left","distance_m":2.9,"at":3900}
+	var pole_now: Dictionary={"key":"pole","label":"pole","direction":"left","distance_m":2.1,"road_mode":true}
+	if Policy.due(pole_now,{"pole":last_road},{},4000):
+		push_error("Minor road distance change repeated speech")
+		quit(1)
+		return
+	if not Policy.opposite_sides("left","right") or Policy.opposite_sides("left","ahead"):
+		push_error("Road side correction failed")
+		quit(1)
+		return
+	print("Hazard priority, nearest follow-up, range and clear road phrase checks passed")
 	quit(0)

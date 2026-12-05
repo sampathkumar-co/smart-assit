@@ -818,7 +818,7 @@ func _native_show_target(target: Dictionary) -> void:
 	if target.is_empty():
 		result.text="No current measured obstacle."
 		return
-	var motion_text: String=" · approaching" if bool(target.get("approaching",false)) else ""
+	var motion_text: String=" · getting closer" if bool(target.get("approaching",false)) else (" · moving away" if bool(target.get("receding",false)) else "")
 	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
 	result.text=risk_text+"%s  ·  %s  ·  %.1f m%s" % [target["label"],target["direction"],float(target["distance_m"]),motion_text]
 
@@ -850,6 +850,9 @@ func _native_announce(detections: Array) -> void:
 		var still_current:=not current.is_empty()
 		var replacement:=false
 		if still_current:
+			# Cancel a clearly obsolete road phrase rather than finishing a wrong-side warning.
+			if current_scene=="road" and (AlertPolicy.opposite_sides(str(old["direction"]),str(current["direction"])) or (bool(old.get("approaching",false)) and bool(current.get("receding",false)))):
+				replacement=true
 			var closest:=AlertPolicy.ordinary_target(detections)
 			# Even if its cooldown prevents speech, a nearer ordinary object
 			# invalidates a farther ordinary announcement.

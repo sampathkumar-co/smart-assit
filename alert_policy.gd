@@ -61,10 +61,14 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 	var motion_changed:=bool(d.get("approaching",false)) and not bool(last.get("approaching",false))
 	if tier!=99:
 		var escalated:=tier<int(last.get("hazard_tier",99))
-		var repeat_interval:=3000 if tier==0 else 6000
-		return escalated or motion_changed or label_changed or now-int(last.get("at",-10000))>=repeat_interval
+		var repeat_interval:=3000 if tier==0 else (8500 if bool(d.get("road_mode",false)) else 6000)
+		return escalated or motion_changed or label_changed or (bool(d.get("road_mode",false)) and opposite_sides(str(last.get("direction","")),str(d.get("direction","")))) or now-int(last.get("at",-10000))>=repeat_interval
 	var closer:=float(last.get("distance_m",99.0))-distance>=.65
 	var interval:=2600 if distance<=1.2 else (4500 if distance<=3.5 else 10000)
+	if bool(d.get("road_mode",false)):
+		interval=4000 if distance<=1.2 else 8000
+		closer=float(last.get("distance_m",99.0))-distance>=1.5
+		changed_side=opposite_sides(str(last.get("direction","")),str(d.get("direction","")))
 	return label_changed or changed_side or closer or motion_changed or now-int(last.get("at",-10000))>=interval
 
 static func choose(candidates: Array, history: Dictionary, attempts: Dictionary, now: int) -> Dictionary:
@@ -88,6 +92,9 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 		return closest.duplicate()
 	return {}
 
+static func opposite_sides(a: String,b: String) -> bool:
+	return (a=="left" and b=="right") or (a=="right" and b=="left")
+
 static func should_interrupt(next: Dictionary, old: Dictionary, old_distance: float, elapsed: int, _history: Dictionary) -> bool:
 	if next.is_empty():
 		return false
@@ -103,7 +110,46 @@ static func should_interrupt(next: Dictionary, old: Dictionary, old_distance: fl
 		return new_tier==old_tier and elapsed>=400 and hazard_score(next)+.75<hazard_score(old)
 	return float(next["distance_m"])<old_distance
 
+# Clear, compact road speech. Side indicates measured location, not trajectory.
+static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> String:
+	var name:=str(d.get("label",""))
+	var side:=str(d.get("direction","ahead"))
+	var distance:=float(d.get("distance_m",0))
+	var urgent:=hazard_tier(d)==0
+	var approaching:=bool(d.get("approaching",false))
+	var digits:=str(roundi(distance)) if distance>=3.0 else "%.1f"%distance
+	var label_phrases: Dictionary=templates.get(name,{})
+	var phrase:=str(label_phrases.get(side,""))
+	if phrase.is_empty():
+		label_phrases=templates.get("unidentified obstacle",{})
+		phrase=str(label_phrases.get(side,""))
+		name="unidentified obstacle"
+	if phrase.is_empty():
+		return ""
+	match lang:
+		"te":
+			var lead: String="జాగ్రత్త! " if urgent else ""
+			var detail: String=phrase.trim_suffix(" గుర్తించబడింది.")
+			if approaching:
+				detail+=" దగ్గరవుతోంది"
+			return lead+detail+(" చాలా దగ్గరలో." if distance<=.8 else ", "+digits+" మీటర్లు.")
+		"hi":
+			var lead: String="सावधान! " if urgent else ""
+			var detail: String=phrase.trim_suffix(" का पता चला है।")
+			if approaching:
+				detail+=" नज़दीक आ रहा है"
+			return lead+detail+(" बहुत पास।" if distance<=.8 else ", "+digits+" मीटर।")
+		_:
+			var lead: String="Caution. " if urgent else ""
+			var spoken: String="Obstacle" if name=="unidentified obstacle" else name.capitalize()
+			var where: String=" ahead" if side=="ahead" else " on your "+side
+			var moving: String=", getting closer" if approaching else ""
+			var range_text: String=", very close." if distance<=.8 else (", about "+digits+" meters." if distance>=3.0 else ", "+digits+" meters.")
+			return lead+spoken+where+moving+range_text
+
 static func phrase_for(d: Dictionary, lang: String, templates: Dictionary) -> String:
+	if bool(d.get("road_mode",false)):
+		return road_phrase(d,lang,templates)
 	var name := str(d.get("label",""))
 	var direction := str(d.get("direction","ahead"))
 	var meters := float(d.get("distance_m",0))

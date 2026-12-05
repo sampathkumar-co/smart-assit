@@ -9,6 +9,7 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 	var present: Dictionary={}
 	for item in candidates:
 		var d: Dictionary=item.duplicate()
+		d["road_mode"]=enabled
 		var key:=str(d["key"])
 		var meters:=float(d["distance_m"])
 		present[key]=true
@@ -20,14 +21,26 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 		samples.append({"at":now,"distance":meters})
 		memory[key]=samples
 		var closing:=0.0
+		var receding:=false
 		if samples.size()>=4:
-			var first: Dictionary=samples[0]
-			var seconds:=float(now-int(first["at"]))/1000.0
-			if seconds>=.3:
-				closing=(float(first["distance"])-meters)/seconds
+			var slopes: Array[float]=[]
+			for i in range(samples.size()-1):
+				for j in range(i+1,samples.size()):
+					var seconds:=float(int(samples[j]["at"])-int(samples[i]["at"]))/1000.0
+					if seconds>=.25:
+						slopes.append((float(samples[i]["distance"])-float(samples[j]["distance"]))/seconds)
+			if not slopes.is_empty():
+				slopes.sort()
+				closing=slopes[floori(float(slopes.size()-1)*.5)]
+			var latest: Dictionary=samples[-1]
+			var recent: Dictionary=samples[maxi(0,samples.size()-4)]
+			receding=float(latest["distance"])>float(recent["distance"])+.2
+			if receding:
+				closing=0.0
 		var name:=str(d["label"])
 		var is_vehicle:=vehicle(name)
 		var approaching:=closing>=maxf(1.8,walking_speed+.65) and closing<=15.0
+		d["receding"]=receding
 		d["closing_mps"]=maxf(0,closing)
 		d["approaching"]=approaching
 		d["traffic_vehicle"]=is_vehicle
