@@ -42,7 +42,7 @@ def installed_voices():
         lines=subprocess.check_output(["/usr/bin/say","-v","?"],text=True,timeout=5).splitlines()
         result={}
         for line in lines:
-            match=re.match(r"^(.+?)\\s+([a-z]{2}_[A-Z]{2})\\s+#",line)
+            match=re.match(r"^(.+?)\s+([a-z]{2}_[A-Z]{2})\s+#",line)
             if match:
                 name,locale=match.groups()
                 code=locale[:2]

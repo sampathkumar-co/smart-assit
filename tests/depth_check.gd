@@ -84,5 +84,22 @@ func _initialize() -> void:
 		push_error("Critical side obstacle was neglected")
 		quit(1)
 		return
-	print("Depth, live visibility, fairness, thin obstacle, side urgency and stale-label checks passed")
+	var nearby := {"key":"55","label":"dustbin","direction":"right","distance_m":2.3}
+	var distant := {"key":"77","label":"person","direction":"ahead","distance_m":4.5}
+	var selected := Policy.choose([nearby,distant],{}, {},4000)
+	if selected.get("label")!="dustbin" or not Policy.should_interrupt(selected,distant,4.5,600,{}):
+		push_error("2.3 m dustbin failed to interrupt distant person")
+		quit(1)
+		return
+	var templates: Dictionary = {"dustbin":{"right":"dustbin detected on your right."}}
+	if Policy.phrase_for(nearby,"en",templates)!="Dustbin on your right, 2.3 meters away.":
+		push_error("Exact distance or direction phrasing failed")
+		quit(1)
+		return
+	var near_single := Depth.current_candidates({},[{"collider_id":98,"distance_m":2.3,"direction":"left"}],{},1200)
+	if near_single.size()!=1:
+		push_error("Single low-body hit at 2.3 m was neglected")
+		quit(1)
+		return
+	print("Depth, live visibility, fairness, thin obstacle, side urgency, stale-label, 2.3 m preemption and clear phrase checks passed")
 	quit(0)

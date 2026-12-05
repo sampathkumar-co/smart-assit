@@ -39,7 +39,16 @@ def decode(raw, width, height, scale, px, py, labels=LABELS, threshold=.30):
     cls = scores.argmax(1)
     conf = scores.max(1)
     candidates = []
-    for i in np.argsort(-conf)[:300]:
+    class_counts = {}
+    is_campus = labels == CAMPUS_LABELS
+    if is_campus:
+        # Keep separate candidate pools so a dominant person/wall class cannot
+        # fill every slot before small dustbins, poles and other classes.
+        indices = np.concatenate([np.flatnonzero(cls==k)[np.argsort(-conf[cls==k])[:40]] for k in range(len(labels))])
+        indices = indices[np.argsort(-conf[indices])]
+    else:
+        indices = np.argsort(-conf)[:300]
+    for i in indices:
         p = float(conf[i])
         if not threshold < p <= 1 or not np.isfinite(a[i, :4]).all():
             continue
@@ -51,12 +60,15 @@ def decode(raw, width, height, scale, px, py, labels=LABELS, threshold=.30):
         if b[2] <= b[0] or b[3] <= b[1]:
             continue
         k = int(cls[i])
+        if is_campus and class_counts.get(k,0)>=5:
+            continue
         if any(d["cls"] == k and iou(d["box"], b) > .45 for d in candidates):
             continue
         cx = (b[0]+b[2])/2
         candidates.append({"box":b,"score":p,"cls":k,"label":labels[k],
                            "direction":"left" if cx < 1/3 else "right" if cx > 2/3 else "ahead"})
-        if len(candidates) == 20:
+        class_counts[k]=class_counts.get(k,0)+1
+        if not is_campus and len(candidates)==20:
             break
     return candidates
 
@@ -128,9 +140,10 @@ def main(folder):
                 if campus is not None:
                     try:
                         specialized=infer(campus,path,CAMPUS_LABELS,.25)
-                        # Retain unrelated COCO classes and do not suppress a person with a wall.
-                        detections=[d for d in detections if not any(iou(d["box"],s["box"])>.50 and (d["label"]==s["label"] or s["label"] not in ("wall","window","door","railing")) for s in specialized)]+specialized
-                        detections=sorted(detections,key=lambda d:d["score"],reverse=True)[:40]
+                        # A different label is not a duplicate. Keep each class
+                        # until the live range association resolves overlap.
+                        detections=[d for d in detections if not any(iou(d["box"],s["box"])>.50 and d["label"]==s["label"] for s in specialized)]+specialized
+                        detections=sorted(detections,key=lambda d:d["score"],reverse=True)
                     except Exception as exc:
                         print("Campus inference failed; retaining COCO baseline:",exc,flush=True)
                         campus=None

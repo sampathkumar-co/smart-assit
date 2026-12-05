@@ -64,7 +64,7 @@ static func associate(box: Array, grid: Dictionary, surface := false) -> Diction
 			var id := ids[index]
 			if u >= left+w*.16 and u <= right-w*.16 and v >= top+h*.12 and v <= bottom-h*.12:
 				total += 1
-				if id > 0 and ranges[index] > 0.0 and (vertical.is_empty() or vertical[index] == 1):
+				if id > 0 and ranges[index] > 0.0 and (not surface or vertical.size()==ranges.size() and vertical[index]==1):
 					if not groups.has(id):
 						groups[id] = []
 					groups[id].append(float(ranges[index]))
@@ -229,13 +229,13 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 		entries.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a["distance_m"])<float(b["distance_m"]))
 		# A short, low body ray can be the only hit on a thin pole or cropped bin.
 		# Retain even a single close body hit; require two camera samples.
-		if entries.size()<2 and (body_entries.is_empty() or float(entries[0]["distance_m"])>2.0):
+		if entries.size()<2 and (body_entries.is_empty() or float(entries[0]["distance_m"])>3.5):
 			continue
 		var closest: Dictionary = entries[floori((entries.size()-1)*.10)]
 		var distance := float(closest["distance_m"])
 		var track: Dictionary = tracks.get(id,{})
 		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=3500
-		var side_limit := 2.8 if closest["direction"]!="ahead" else 4.6
+		var side_limit := 3.5 if closest["direction"]!="ahead" else 4.6
 		if not named and distance>side_limit:
 			continue
 		if named and distance>6.0:

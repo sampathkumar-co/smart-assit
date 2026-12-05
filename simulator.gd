@@ -10,6 +10,7 @@ var native_history: Dictionary = {}
 var native_attempts: Dictionary = {}
 var native_current: Dictionary = {}
 var native_heartbeat := 0
+var native_alert_caption := ""
 var capture_depth: Dictionary = {}
 var capture_time_ms := 0
 var native_last_distance: Dictionary = {}
@@ -334,7 +335,7 @@ func _build_camera_hud() -> void:
 	var info := VBoxContainer.new()
 	bottom.add_child(info)
 	camera_caption = label(info, "", 16, INK)
-	camera_caption.max_lines_visible = 2
+	camera_caption.max_lines_visible = 3
 	label(info, "WASD move  |  Arrow keys look  |  R reset  |  F settings  |  F11 fullscreen", 13, MUTED)
 
 func _input(event: InputEvent) -> void:
@@ -585,6 +586,8 @@ func _process(delta: float) -> void:
 			}))
 	if camera_only and is_instance_valid(camera_caption):
 		camera_caption.text = current_scene.capitalize() + " | " + status.text + " | " + counter.text + "\n" + result.text.replace("\n", "   •   ")
+		if web == null and not native_alert_caption.is_empty():
+			camera_caption.text += "\nVoice: " + native_alert_caption
 	if not active:
 		return
 	elapsed += delta
@@ -631,7 +634,8 @@ func _process(delta: float) -> void:
 				var meters: Variant = item.get("distance_m")
 				var range_text := "%.1f m" % float(meters) if meters != null else "range unavailable"
 				lines.append("%s  ·  %s  ·  %s" % [item["label"], item["direction"], range_text])
-			result.text = "\n".join(lines) if not lines.is_empty() else "No confident detections."
+			if web != null:
+				result.text = "\n".join(lines) if not lines.is_empty() else "No confident detections."
 			# Native speech uses current simulated range, not old inference frames.
 	if pending and elapsed > 30.0:
 		_stop_ai()
@@ -717,6 +721,7 @@ func _native_clear_alerts() -> void:
 	native_history.clear()
 	native_attempts.clear()
 	native_current.clear()
+	native_alert_caption = ""
 	native_heartbeat += 1
 	_native_write("speech-valid.json",{"tick":native_heartbeat,"keys":[]})
 	native_speech_id += 1
@@ -730,7 +735,10 @@ func _native_learn_tracks(detections: Array) -> void:
 		var label_name := str(d.get("label",""))
 		if id==0 or d.get("distance_m")==null or label_name in ["door","window"]:
 			continue
-		if not seen.has(id) or float(d.get("score",0))>float(seen[id].get("score",0)):
+		var previous: Dictionary = seen.get(id,{})
+		var broad: bool = label_name in ["wall","railing"]
+		var previous_broad: bool = str(previous.get("label","")) in ["wall","railing"]
+		if previous.is_empty() or (previous_broad and not broad) or (broad==previous_broad and float(d.get("score",0))>float(previous.get("score",0))):
 			seen[id]={"label":label_name,"score":float(d.get("score",0)),"seen":now}
 	for id in seen:
 		var prior: Dictionary = native_tracks.get(id,{})
@@ -777,6 +785,8 @@ func _native_announce(detections: Array) -> void:
 				var completed: Dictionary = native_current["detection"].duplicate()
 				completed["at"]=now
 				native_history[completed["key"]]=completed
+			if ack.get("result")=="failed":
+				native_alert_caption="Audio output failed: "+native_alert_caption
 			native_current.clear()
 		elif not matching and now-int(native_current["sent"])>850:
 			native_current.clear()
@@ -791,7 +801,7 @@ func _native_announce(detections: Array) -> void:
 				still_current=true
 				current_distance=float(d["distance_m"])
 				break
-		var urgent_replacement: bool = not available.is_empty() and available["key"]!=old["key"] and float(available["distance_m"])<=1.4 and float(available["distance_m"])+.5<current_distance and now-int(native_current["sent"])>350
+		var urgent_replacement := AlertPolicy.should_interrupt(available,old,current_distance,now-int(native_current["sent"]),native_history)
 		if still_current and not urgent_replacement:
 			return
 		native_speech_id += 1
@@ -799,24 +809,15 @@ func _native_announce(detections: Array) -> void:
 		native_current.clear()
 	if available.is_empty():
 		return
-	var label_name := str(available["label"])
-	var direction := str(available["direction"])
 	var key := str(available["key"])
 	var lang: Dictionary = native_phrases.get(selected_language,{})
-	var label_phrases: Dictionary = lang.get(label_name,{})
-	var phrase := str(label_phrases.get(direction,""))
+	var phrase := AlertPolicy.phrase_for(available,selected_language,lang)
 	if phrase.is_empty():
 		return
-	var meters := float(available["distance_m"])
-	var spoken_range := "%.1f" % (roundf(meters*2.0)/2.0 if meters>=2.0 else meters)
-	var urgent := meters<=1.4
-	match selected_language:
-		"te": phrase=phrase.trim_suffix(" గుర్తించబడింది.")+("." if urgent else ", "+spoken_range+" మీటర్లు.")
-		"hi": phrase=phrase.trim_suffix(" का पता चला है।")+("।" if urgent else ", "+spoken_range+" मीटर।")
-		_: phrase=("Obstacle" if label_name=="unidentified obstacle" else label_name)+(" ahead" if direction=="ahead" else " "+direction)+("." if urgent else ", "+spoken_range+" meters.")
 	native_speech_id += 1
 	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase}):
 		native_attempts[key]=now
+		native_alert_caption=phrase
 		native_current={"id":native_speech_id,"sent":now,"detection":available.duplicate()}
 
 func _stop_native() -> void:

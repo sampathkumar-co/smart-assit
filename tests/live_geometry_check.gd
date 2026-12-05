@@ -19,8 +19,8 @@ func _box(pos: Vector3,size: Vector3) -> StaticBody3D:
 func _run() -> void:
 	player=CharacterBody3D.new()
 	root.add_child(player)
-	bin_body=_box(Vector3(.9,.35,-1.1),Vector3(.5,.7,.5))
-	person_body=_box(Vector3(0,.9,-4.5),Vector3(.5,1.8,.5))
+	bin_body=_box(Vector3(1.35,.35,-2.25),Vector3(.5,.7,.5))
+	person_body=_box(Vector3(0,.9,-4.8),Vector3(.5,1.8,.5))
 	await physics_frame
 	await physics_frame
 	var tracks: Dictionary={bin_body.get_rid().get_id():{"label":"dustbin","score":.7,"seen":1000},person_body.get_rid().get_id():{"label":"person","score":.95,"seen":1000}}
@@ -30,7 +30,11 @@ func _run() -> void:
 		push_error("Actual geometry did not prioritize nearby right dustbin: "+str(live))
 		quit(1)
 		return
-	player.position.z=-2.2
+	if absf(float(chosen.get("distance_m",0))-2.3)>.2 or not Policy.should_interrupt(chosen,{"key":str(person_body.get_rid().get_id()),"label":"person","direction":"ahead"},4.5,650,{}):
+		push_error("2.3 m geometry or interruption regression: "+str(chosen))
+		quit(1)
+		return
+	player.position.z=-3.3
 	await physics_frame
 	await physics_frame
 	live=Depth.current_candidates({},Depth.body_hits(player),tracks,1200)

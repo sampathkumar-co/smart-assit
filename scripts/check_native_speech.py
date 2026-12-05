@@ -17,3 +17,8 @@ with patch("native_speech.sys.platform","darwin"):
         cmd=command_for({"language":code,"text":"test"},voices)
         assert ("-r" not in cmd) if code=="en" else (cmd[cmd.index("-r")+1]==("280" if code=="te" else "235"))
 print("English default, Telugu 280 and Hindi 235 wpm checks passed")
+
+from native_speech import installed_voices
+with patch("native_speech.sys.platform","darwin"), patch("native_speech.subprocess.check_output",return_value="Voice One    en_IN    # Hello\nVoice Two    te_IN    # నమస్కారం\nVoice Three  hi_IN    # नमस्ते"):
+    assert installed_voices()=={"en":"Voice One","te":"Voice Two","hi":"Voice Three"}
+print("Native voice discovery regex checked for all languages")
