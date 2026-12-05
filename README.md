@@ -19,3 +19,7 @@ Controls: WASD movement, arrow keys look, R reset, Start AI + voice and Stop AI 
 See [milestone checklist](docs/MILESTONE.md). Source written does not establish a verified 40% milestone until runtime checks pass. A pretrained real-image detector may miss stylized models. No navigation safety claim; no distance, OCR, tracking, or custom training in Phase 1. Browser speech voice availability depends on browser/OS. No images are uploaded or persisted by application code.
 
 Dependencies: Godot (MIT), ONNX Runtime (MIT), Ultralytics YOLOv8 (AGPL-3.0 or commercial license; comply with applicable terms before distribution). The model is exported by CI rather than committing binary weights.
+
+## Language selection
+
+On startup, select Telugu, English, or Hindi before using the simulator. The selected language is confirmed visually and spoken using an available OS/browser voice. The Web build also offers a microphone button for recognizing language names (browser support and permission required); button selection works without microphone access. Subsequent AI announcements use the selected language; less-common object classes use a generic localized object description. Native Godot is still a movement-only preview with language-selection speech. Chrome is recommended for browser voice recognition. If a matching voice is unavailable, install one in your operating system; browser speech may depend on the OS or online services.

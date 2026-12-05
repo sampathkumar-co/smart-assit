@@ -2,6 +2,9 @@ extends Control
 # All detection input comes from a clean RGB viewport. Scene labels and geometry
 # are never passed to the detector.
 const Overlay = preload("res://overlay.gd")
+const LanguagePicker = preload("res://language_picker.gd")
+var language_picker: Control
+var language_status: Label
 const WIDTH = 640
 const HEIGHT = 360
 var view: SubViewport
@@ -73,6 +76,10 @@ func _ready() -> void:
 	panel.custom_minimum_size = Vector2(300, 0)
 	panel.add_theme_constant_override("separation", 14)
 	columns.add_child(panel)
+	language_status = Label.new()
+	language_status.text = "Language: not selected"
+	language_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(language_status)
 	status = Label.new()
 	status.text = "AI not started"
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -108,6 +115,16 @@ func _ready() -> void:
 			_start_ai()
 	else:
 		status.text = "Native preview: movement only. Use the Web export for AI."
+	if not (web != null and bool(web.smartAssistSmokeMode())):
+		language_picker = LanguagePicker.new()
+		language_picker.set("bridge", web)
+		language_picker.connect("chosen", _language_chosen)
+		add_child(language_picker)
+	else:
+		language_status.text = "English is selected (automated test)."
+
+func _language_chosen(_code: String, confirmation: String) -> void:
+	language_status.text = confirmation
 
 func _box(pos: Vector3, dim: Vector3, color: Color, solid := true) -> void:
 	var mesh := MeshInstance3D.new()
@@ -225,6 +242,8 @@ func _reset() -> void:
 	overlay.call("set_detections", [])
 
 func _physics_process(delta: float) -> void:
+	if is_instance_valid(language_picker) and language_picker.visible:
+		return
 	if not is_instance_valid(player):
 		return
 	var turn := float(Input.is_physical_key_pressed(KEY_LEFT)) - float(Input.is_physical_key_pressed(KEY_RIGHT))
@@ -238,6 +257,8 @@ func _physics_process(delta: float) -> void:
 		_reset()
 
 func _start_ai() -> void:
+	if is_instance_valid(language_picker) and language_picker.visible:
+		return
 	if web == null:
 		status.text = "AI requires the browser export."
 		return

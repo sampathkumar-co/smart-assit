@@ -36,20 +36,96 @@ function decode(data,dims,meta,threshold=.35) {
   }
   return kept;
 }
-function announce(d){
+
+const LANGUAGES = {
+  en: {locale:"en-IN", confirmed:"English is selected.", starting:"Smart Assit starting. Experimental assistance only.", unavailable:"AI assistance unavailable."},
+  te: {locale:"te-IN", confirmed:"తెలుగు భాష ఎంపిక చేయబడింది.", starting:"స్మార్ట్ అసిస్ట్ ప్రారంభమవుతోంది. ఇది ప్రయోగాత్మక సహాయం మాత్రమే.", unavailable:"AI సహాయం ప్రస్తుతం అందుబాటులో లేదు."},
+  hi: {locale:"hi-IN", confirmed:"हिंदी भाषा चुनी गई है।", starting:"स्मार्ट असिस्ट शुरू हो रहा है। यह केवल प्रयोगात्मक सहायता है।", unavailable:"एआई सहायता उपलब्ध नहीं है।"}
+};
+const LOCAL_LABELS={
+ te:{"person":"వ్యక్తి","bicycle":"సైకిల్","car":"కారు","motorcycle":"మోటార్ సైకిల్","bus":"బస్సు","truck":"ట్రక్కు","train":"రైలు","traffic light":"ట్రాఫిక్ లైట్","stop sign":"స్టాప్ గుర్తు","bench":"బెంచ్","chair":"కుర్చీ","couch":"సోఫా","dining table":"బల్ల","potted plant":"కుండీలో మొక్క","dog":"కుక్క","cat":"పిల్లి","backpack":"బ్యాగ్","bottle":"సీసా","book":"పుస్తకం","cell phone":"ఫోన్","laptop":"ల్యాప్‌టాప్","umbrella":"గొడుగు"},
+ hi:{"person":"व्यक्ति","bicycle":"साइकिल","car":"कार","motorcycle":"मोटरसाइकिल","bus":"बस","truck":"ट्रक","train":"रेलगाड़ी","traffic light":"ट्रैफिक लाइट","stop sign":"रुकने का संकेत","bench":"बेंच","chair":"कुर्सी","couch":"सोफ़ा","dining table":"मेज़","potted plant":"गमले का पौधा","dog":"कुत्ता","cat":"बिल्ली","backpack":"बैग","bottle":"बोतल","book":"किताब","cell phone":"फ़ोन","laptop":"लैपटॉप","umbrella":"छाता"}
+};
+function parseLanguage(input){
+  const words=String(input||"").toLowerCase().trim();
+  const matches=[];
+  if(/\b(english|inglish)\b|ఇంగ్లీష్|अंग्रेज़ी|अंग्रेजी/.test(words))matches.push("en");
+  if(/\b(telugu|telgu|telegu)\b|తెలుగు|तेलुगु/.test(words))matches.push("te");
+  if(/\b(hindi|hindee)\b|हिंदी|हिन्दी|హిందీ/.test(words))matches.push("hi");
+  return matches.length===1?matches[0]:null;
+}
+function announce(d,lang="en"){
+  if(lang==="te"){
+    const label=LOCAL_LABELS.te[d.label]||"వస్తువు";
+    const where=({ahead:"ముందు",left:"ఎడమ వైపు",right:"కుడి వైపు"})[d.direction]||"సమీపంలో";
+    return "మీ "+where+" "+label+" గుర్తించబడింది.";
+  }
+  if(lang==="hi"){
+    const label=LOCAL_LABELS.hi[d.label]||"वस्तु";
+    const where=({ahead:"सामने",left:"बाईं ओर",right:"दाईं ओर"})[d.direction]||"पास";
+    return "आपके "+where+" "+label+" का पता चला है।";
+  }
   return d.label + (d.direction==="ahead"?" detected ahead.":" detected on your "+d.direction+".");
 }
-if(typeof module!=="undefined") module.exports={decode,direction,iou,announce,LABELS};
+
+if(typeof module!=="undefined") module.exports={decode,direction,iou,announce,LABELS,parseLanguage,LANGUAGES};
 if(typeof window!=="undefined"){
   const state={status:"AI not started",ready:false,busy:false,error:false,seq:-1,detections:[],frames:0};
   let session=null,loading=null,enabled=false,generation=0,lastVoice=0,lastMessage="",lastRepeat=0;
+
+  let selectedLanguage="en", recognition=null;
+  const languageState={selected:"",message:"Select your language.",listening:false};
+  function setVoiceLanguage(u,code){
+    u.lang=LANGUAGES[code].locale;
+    const voices=speechSynthesis.getVoices?.()||[];
+    const voice=voices.find(v=>v.lang.toLowerCase()===u.lang.toLowerCase())||voices.find(v=>v.lang.toLowerCase().split("-")[0]===code);
+    if(voice)u.voice=voice;
+  }
+  function speakSelection(message,code){
+    if(!("speechSynthesis" in window)){languageState.message+=" (Speech output unavailable.)";return;}
+    const u=new SpeechSynthesisUtterance(message);
+    setVoiceLanguage(u,code);
+    u.onerror=e=>{if(!["canceled","interrupted"].includes(e.error))languageState.message=message+" (Speech output unavailable.)";};
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }
+  window.smartAssistLanguageState=()=>JSON.stringify(languageState);
+  window.smartAssistPromptLanguage=()=>{
+    speakSelection("Please select your language. Telugu, English, or Hindi.","en");
+  };
+  window.smartAssistSelectLanguage=code=>{
+    if(!Object.prototype.hasOwnProperty.call(LANGUAGES,code))return false;
+    selectedLanguage=code;
+    languageState.selected=code;languageState.message=LANGUAGES[code].confirmed;languageState.listening=false;
+    if(recognition){const old=recognition;recognition=null;try{old.abort();}catch(_){}}
+    speakSelection(LANGUAGES[code].confirmed,code);
+    return true;
+  };
+  window.smartAssistListenLanguage=()=>{
+    const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!Recognition){languageState.message="Voice selection unavailable in this browser. Select a button.";return;}
+    if(recognition)return;
+    if("speechSynthesis" in window)speechSynthesis.cancel();
+    const r=new Recognition();recognition=r;r.lang="en-IN";r.continuous=false;r.interimResults=false;r.maxAlternatives=3;
+    languageState.listening=true;languageState.message="Listening. Say Telugu, English, or Hindi.";
+    r.onresult=e=>{
+      if(recognition!==r)return;
+      const candidates=Array.from(e.results[e.resultIndex]||[]);
+      const code=candidates.map(c=>parseLanguage(c.transcript)).find(Boolean);
+      if(code)window.smartAssistSelectLanguage(code);
+      else languageState.message="Language not recognized. Try again or select a button.";
+    };
+    r.onerror=()=>{if(recognition===r){languageState.message="Microphone or recognition unavailable. Select a button.";languageState.listening=false;recognition=null;}};
+    r.onend=()=>{if(recognition===r){recognition=null;languageState.listening=false;if(languageState.message.startsWith("Listening"))languageState.message="No language heard. Try again or select a button.";}}
+    try{r.start();}catch(_){r.onerror();}
+  };
+
   function say(message,force=false){
     if(!enabled||!("speechSynthesis" in window))return;
     const now=Date.now();
     if(!force&&(now-lastVoice<3500||(message===lastMessage&&now-lastRepeat<10000)))return;
     lastVoice=now;lastMessage=message;lastRepeat=now;
     const u=new SpeechSynthesisUtterance(message);
-    u.lang="en-IN";u.rate=1;
+    setVoiceLanguage(u,selectedLanguage);u.rate=1;
     speechSynthesis.cancel();speechSynthesis.speak(u);
   }
   async function load(){
@@ -68,9 +144,9 @@ if(typeof window!=="undefined"){
     if(enabled&&!state.error)return;
     enabled=true;const g=++generation;
     Object.assign(state,{ready:false,error:false,status:"Loading YOLOv8-N...",detections:[]});
-    say("Smart Assit starting. Experimental assistance only.",true);
+    say(LANGUAGES[selectedLanguage].starting,true);
     load().then(()=>{if(g===generation&&enabled)Object.assign(state,{ready:true,status:"AI ready · awaiting RGB frame"});})
-      .catch(e=>{if(g===generation){Object.assign(state,{ready:false,error:true,status:"Model load failed: "+e.message});say("AI unavailable.",true);enabled=false;}});
+      .catch(e=>{if(g===generation){Object.assign(state,{ready:false,error:true,status:"Model load failed: "+e.message});say(LANGUAGES[selectedLanguage].unavailable,true);enabled=false;}});
   };
   window.smartAssistDisable=()=>{
     enabled=false;++generation;
@@ -108,10 +184,10 @@ if(typeof window!=="undefined"){
       if(detections.length){
         // Central objects first, then confidence; do not infer distance from box size.
         const d=[...detections].sort((a,b)=>Number(b.direction==="ahead")-Number(a.direction==="ahead")||b.score-a.score)[0];
-        say(announce(d));
+        say(announce(d,selectedLanguage));
       }
     }catch(e){
-      if(g===generation){Object.assign(state,{ready:false,error:true,status:"Inference failed: "+e.message,detections:[]});say("AI unavailable.",true);enabled=false;}
+      if(g===generation){Object.assign(state,{ready:false,error:true,status:"Inference failed: "+e.message,detections:[]});say(LANGUAGES[selectedLanguage].unavailable,true);enabled=false;}
     }finally{state.busy=false;}
   };
 }

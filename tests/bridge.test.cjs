@@ -25,3 +25,17 @@ test("one in-flight frame and stop discards stale results",async()=>{const h=har
 test("manual stop and restart",async()=>{const h=harness();await start(h);h.window.smartAssistDisable();assert.equal(h.state().ready,false);await start(h);assert.equal(h.state().ready,true);});
 test("no invalid tensor score accepted",()=>{const mod={exports:{}};new Function("module",source)(mod);const raw=new Float32Array(84);raw[0]=160;raw[1]=160;raw[2]=80;raw[3]=90;raw[4]=Infinity;assert.equal(mod.exports.decode(raw,[1,84,1],{width:640,height:360,scale:.5,padX:0,padY:70}).length,0);});
 test("invalid tensor length and image metadata rejected",()=>{const mod={exports:{}};new Function("module",source)(mod);assert.throws(()=>mod.exports.decode(new Float32Array(1),[1,84,1],{width:640,height:360,scale:.5,padX:0,padY:70}));assert.throws(()=>mod.exports.decode(new Float32Array(84),[1,84,1],{width:640,height:360,scale:0,padX:0,padY:70}));});
+
+test("Telugu, English and Hindi language selection confirms and localizes speech",async()=>{
+ for(const [code,confirmation] of [["en","English is selected."],["te","తెలుగు భాష ఎంపిక చేయబడింది."],["hi","हिंदी भाषा चुनी गई है।"]]){
+  const h=harness();assert.equal(h.window.smartAssistSelectLanguage(code),true);
+  assert.equal(h.spoken.at(-1),confirmation);
+  assert.equal(JSON.parse(h.window.smartAssistLanguageState()).selected,code);
+  await start(h);h.advance(4000);await h.window.smartAssistSubmit("fixture",1);
+  assert.match(h.spoken.at(-1),code==="te"?/వ్యక్తి/:code==="hi"?/व्यक्ति/:/person detected ahead/);
+ }
+});
+test("voice language parser rejects ambiguous and unknown selections",()=>{
+ const mod={exports:{}};new Function("module",source)(mod);
+ for(const [input,code] of [["Telugu","te"],["I choose English","en"],["हिंदी","hi"],["తెలుగు","te"],["English or Hindi",null],["French",null]])assert.equal(mod.exports.parseLanguage(input),code);
+});
