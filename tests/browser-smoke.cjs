@@ -216,7 +216,7 @@ async function main() {
     assert.equal(await page.evaluate(() => window.__speechEvidence.requests.length), mutedRequests);
     await page.mouse.click(...ui.voice);
     await wait(page, () => JSON.parse(window.smartAssistState()).voiceEnabled);
-    await wait(page, count => window.__speechEvidence.requests.slice(count).some(text => text.startsWith("person detected ahead.")), mutedRequests);
+    await wait(page, count => window.__speechEvidence.requests.slice(count).some(text => / detected (ahead|on your (left|right))\./.test(text)), mutedRequests);
     const speech = await page.evaluate(() => ({ ...window.__speechEvidence, voices: speechSynthesis.getVoices().length }));
 
     await page.setViewportSize({ width: 960, height: 600 });

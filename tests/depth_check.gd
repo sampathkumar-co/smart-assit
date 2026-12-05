@@ -50,5 +50,29 @@ func _initialize() -> void:
 		push_error("Horizontal floor produced an obstacle alert")
 		quit(1)
 		return
-	print("Depth, wall, nearby obstacle, floor rejection and nearest-first checks passed")
+	var tracks := {55:{"label":"dustbin","score":.8,"seen":1000},77:{"label":"person","score":.9,"seen":1000}}
+	var hits := [{"collider_id":55,"distance_m":.8,"direction":"left"},{"collider_id":55,"distance_m":.9,"direction":"left"},{"collider_id":55,"distance_m":1.0,"direction":"left"},{"collider_id":77,"distance_m":3.5,"direction":"ahead"},{"collider_id":77,"distance_m":3.6,"direction":"ahead"},{"collider_id":77,"distance_m":3.7,"direction":"ahead"}]
+	var live := Depth.current_candidates({},hits,tracks,1200)
+	if live.size()!=2 or live[0]["label"]!="dustbin":
+		push_error("Live range object ranking failed")
+		quit(1)
+		return
+	if not Depth.current_candidates({},[],tracks,1200).is_empty():
+		push_error("Passed object retained without current rays")
+		quit(1)
+		return
+	var Policy = preload("res://alert_policy.gd")
+	var person := {"key":"77","label":"person","direction":"ahead","distance_m":1.6}
+	var dustbin := {"key":"55","label":"dustbin","direction":"left","distance_m":2.0}
+	var history := {"77":{"label":"person","direction":"ahead","distance_m":2.2,"at":1000}}
+	if Policy.choose([person,dustbin],history,{},4000).get("label")!="dustbin":
+		push_error("Repeated person starved a new nearby object")
+		quit(1)
+		return
+	var unknown := Depth.current_candidates({},hits,tracks,4000)
+	if unknown.is_empty() or unknown[0]["label"]!="unidentified obstacle":
+		push_error("Expired classification reused")
+		quit(1)
+		return
+	print("Depth, wall, floor rejection, nearest-first, live visibility, fairness and stale-label checks passed")
 	quit(0)

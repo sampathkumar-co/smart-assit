@@ -1,9 +1,10 @@
 """Native RGB-only YOLOv8 ONNX worker. Runs independently of Godot's UI thread."""
 import json
 import os
-import queue
 import sys
 import threading
+import shutil
+from native_speech import supervise
 import time
 from pathlib import Path
 
@@ -109,37 +110,13 @@ def main(folder):
             campus=candidate
     except Exception as exc:
         print("Campus model not enabled:",exc,flush=True)
-    speech_queue=queue.Queue(maxsize=1)
-    def speaker():
-        from voice_language import speak
-        while True:
-            item=speech_queue.get()
-            if item is None:
-                return
-            try:
-                if time.monotonic()-item["queued_at"] > 1.5:
-                    continue
-                speak(item["text"],item["language"])
-            except Exception:
-                pass
-    threading.Thread(target=speaker,daemon=True).start()
+    stop_event=threading.Event()
+    speech_thread=threading.Thread(target=supervise,args=(folder,stop_event),daemon=True)
+    speech_thread.start()
     publish(ready=True,status="Native AI ready · "+("COCO + trained campus" if campus else "COCO baseline"),campus_model=campus is not None)
     last=-1
-    last_speech=-1
-    while not (folder/"stop").exists():
-        # Speech is requested only after Godot accepts the current scene's result.
-        say=read_json(folder/"speech.json")
-        if say and say.get("id",-1)!=last_speech:
-            last_speech=say["id"]
-            try:
-                speech_queue.get_nowait()
-            except queue.Empty:
-                pass
-            if say.get("text"):
-                try:
-                    speech_queue.put_nowait({**say,"queued_at":time.monotonic()})
-                except queue.Full:
-                    pass
+    try:
+      while not (folder/"stop").exists():
         request=read_json(folder/"request.json")
         if request and isinstance(request.get("seq"),int) and request["seq"]>last:
             last=request["seq"]
@@ -164,7 +141,12 @@ def main(folder):
                 return 1
             finally:
                 path.unlink(missing_ok=True)
-        time.sleep(.035)
+        time.sleep(.02)
+    finally:
+        stop_event.set()
+        speech_thread.join(timeout=1)
+        if (folder/"stop").exists():
+            shutil.rmtree(folder,ignore_errors=True)
     return 0
 
 if __name__=="__main__":

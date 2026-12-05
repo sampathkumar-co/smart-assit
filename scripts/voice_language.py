@@ -112,4 +112,6 @@ def main(path):
     return 1
 
 if __name__ == "__main__":
+    if len(sys.argv)==4 and sys.argv[1]=="--speak":
+        raise SystemExit(0 if speak(sys.argv[3],sys.argv[2]) else 1)
     raise SystemExit(main(Path(sys.argv[1])))
