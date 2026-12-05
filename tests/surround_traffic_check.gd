@@ -70,8 +70,8 @@ func _run() -> void:
 		push_error("Approaching right car priority failed")
 		quit(1)
 		return
-	if Policy.should_interrupt(chosen,{"key":"near","label":"bench","direction":"left"},3.0,600,{}):
-		push_error("Farther approaching car interrupted nearer obstacle in closest-only mode")
+	if not Policy.should_interrupt(chosen,{"key":"near","label":"bench","direction":"left","distance_m":3.0},3.0,600,{}):
+		push_error("Farther approaching car failed to interrupt ordinary obstacle")
 		quit(1)
 		return
 	var phrase:=Policy.phrase_for(chosen,"en",{"car":{"right":"car detected on your right."}})

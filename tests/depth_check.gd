@@ -123,25 +123,45 @@ func _initialize() -> void:
 		return
 	var far_traffic := {"key":"traffic","label":"car","direction":"right","distance_m":5.0,"approaching":true,"time_to_near_s":.9}
 	var nearest_chair := {"key":"chair","label":"chair","direction":"left","distance_m":.8}
-	if Policy.choose([far_traffic,nearest_chair],{}, {},4000).get("key")!="chair":
-		push_error("Farther approaching traffic displaced closest chair")
+	if Policy.choose([far_traffic,nearest_chair],{}, {},4000).get("key")!="traffic":
+		push_error("Approaching traffic did not override closest chair")
 		quit(1)
 		return
-	if not Policy.choose([far_traffic,nearest_chair],{"chair":{"label":"chair","direction":"left","distance_m":.8,"at":3900}}, {},4000).is_empty():
-		push_error("Closest cooldown allowed farther announcement")
+	var warned: Dictionary=far_traffic.duplicate()
+	warned["at"]=3900
+	warned["hazard_tier"]=Policy.hazard_tier(far_traffic)
+	if Policy.choose([far_traffic,nearest_chair],{"traffic":warned}, {},4000).get("key")!="chair":
+		push_error("Completed traffic warning starved nearest ordinary object")
 		quit(1)
 		return
 	if Policy.choose([far_traffic],{}, {},4100).get("key")!="traffic":
 		push_error("Next closest failed after previous object left")
 		quit(1)
 		return
-	if not Policy.should_interrupt(nearest_chair,far_traffic,5.0,100,{}):
-		push_error("Farther active alert was not interrupted")
+	if Policy.should_interrupt(nearest_chair,far_traffic,5.0,100,{}) or not Policy.should_interrupt(far_traffic,nearest_chair,.8,100,{}):
+		push_error("Hazard interruption policy incorrect")
 		quit(1)
 		return
 	if not Policy.nearest([{"key":"invalid","distance_m":null},{"key":"nan","distance_m":NAN}]).is_empty():
 		push_error("Invalid distances accepted")
 		quit(1)
 		return
-	print("Strict nearest-only, cooldown silence, road distance priority, switching, label retention and range checks passed")
+	var truck := {"key":"truck","label":"truck","direction":"right","distance_m":3.9}
+	if Policy.choose([truck,nearest_chair],{}, {},5000).get("key")!="truck":
+		push_error("Nearby heavy vehicle not prioritized")
+		quit(1)
+		return
+	var near_ahead := {"key":"wall","label":"wall","direction":"ahead","distance_m":.6}
+	if Policy.choose([near_ahead,nearest_chair],{}, {},5000).get("key")!="wall":
+		push_error("Immediate ahead obstacle not prioritized")
+		quit(1)
+		return
+	var farther_chair := {"key":"other","label":"chair","direction":"right","distance_m":2.1}
+	var recent_chair: Dictionary=nearest_chair.duplicate()
+	recent_chair["at"]=3900
+	if not Policy.choose([far_traffic,nearest_chair,farther_chair],{"traffic":warned,"chair":recent_chair}, {},4000).is_empty():
+		push_error("Cooldown allowed irrelevant farther object")
+		quit(1)
+		return
+	print("Hazard first, nearest ordinary follow-up, hazard preemption, ordinary cooldown and range checks passed")
 	quit(0)

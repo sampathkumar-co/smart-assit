@@ -5,9 +5,6 @@ static func vehicle(label_name: String) -> bool:
 
 # Relative closing rate from repeated simulated range observations; not a collision prediction.
 static func update(candidates: Array, memory: Dictionary, now: int, walking_speed: float, enabled: bool) -> Array:
-	if not enabled:
-		memory.clear()
-		return candidates
 	var result: Array=[]
 	var present: Dictionary={}
 	for item in candidates:
@@ -32,13 +29,15 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 		var is_vehicle:=vehicle(name)
 		var approaching:=closing>=maxf(1.8,walking_speed+.65) and closing<=15.0
 		d["closing_mps"]=maxf(0,closing)
-		d["approaching"]=approaching and (is_vehicle or name=="unidentified obstacle")
+		d["approaching"]=approaching
 		d["traffic_vehicle"]=is_vehicle
 		d["time_to_near_s"]=maxf(0,(meters-1.0)/closing) if bool(d["approaching"]) else 999.0
 		# Avoid distant stationary clutter; a recognized side vehicle has a larger
 		# observation envelope, and an unclassified fast-closing return is a warning.
 		var normal_limit:=4.6 if d["direction"]=="ahead" else 3.5
-		if is_vehicle and meters<=18.0:
+		if not enabled:
+			result.append(d)
+		elif is_vehicle and meters<=18.0:
 			result.append(d)
 		elif bool(d["approaching"]) and meters<=12.0:
 			result.append(d)

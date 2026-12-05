@@ -804,24 +804,23 @@ func _native_live_update() -> void:
 		if native_tracks.has(id):
 			native_tracks[id]["last_live"]=now
 	detections=Traffic.update(detections,traffic_memory,now,player.velocity.length(),road_mode)
-	# Keep all tracks for classification and range updates, but only the single
-	# closest measured candidate is eligible for speech and the live HUD.
-	var closest := AlertPolicy.nearest(detections)
-	var focus: Array = [] if closest.is_empty() else [closest]
-	var keys: Array = []
-	if voice.button_pressed:
-		for d in focus:
-			keys.append(d["key"])
-	native_heartbeat += 1
-	_native_write("speech-valid.json",{"tick":native_heartbeat,"keys":keys})
 	if not voice.button_pressed:
+		_native_heartbeat_for({})
 		return
-	var lines: PackedStringArray = []
-	for d in focus:
-		var motion_text := " · approaching" if bool(d.get("approaching",false)) else ""
-		lines.append("%s  ·  %s  ·  %.1f m%s" % [d["label"],d["direction"],float(d["distance_m"]),motion_text])
-	result.text="\n".join(lines) if not lines.is_empty() else "No current measured obstacle."
-	_native_announce(focus)
+	_native_announce(detections)
+
+func _native_heartbeat_for(target: Dictionary) -> void:
+	native_heartbeat+=1
+	var keys: Array=[] if target.is_empty() else [str(target["key"])]
+	_native_write("speech-valid.json",{"tick":native_heartbeat,"keys":keys})
+
+func _native_show_target(target: Dictionary) -> void:
+	if target.is_empty():
+		result.text="No current measured obstacle."
+		return
+	var motion_text: String=" · approaching" if bool(target.get("approaching",false)) else ""
+	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
+	result.text=risk_text+"%s  ·  %s  ·  %.1f m%s" % [target["label"],target["direction"],float(target["distance_m"]),motion_text]
 
 func _native_announce(detections: Array) -> void:
 	var now := Time.get_ticks_msec()
@@ -833,6 +832,7 @@ func _native_announce(detections: Array) -> void:
 			if ack.get("result")=="done":
 				var completed: Dictionary = native_current["detection"].duplicate()
 				completed["at"]=now
+				completed["hazard_tier"]=AlertPolicy.hazard_tier(completed)
 				native_history[completed["key"]]=completed
 			if ack.get("result")=="failed":
 				native_alert_caption="Audio output failed: "+native_alert_caption
@@ -841,22 +841,32 @@ func _native_announce(detections: Array) -> void:
 			native_current.clear()
 	var available := AlertPolicy.choose(detections,native_history,native_attempts,now)
 	if not native_current.is_empty():
-		var old: Dictionary = native_current["detection"]
-		var still_current := false
-		var current_distance := INF
+		var old: Dictionary=native_current["detection"]
+		var current: Dictionary={}
 		for d in detections:
 			if d["key"]==old["key"]:
-				# Small direction/label jitter must not truncate every spoken warning.
-				still_current=true
-				current_distance=float(d["distance_m"])
+				current=d
 				break
-		var urgent_replacement := AlertPolicy.should_interrupt(available,old,current_distance,now-int(native_current["sent"]),native_history)
-		if still_current and not urgent_replacement:
+		var still_current:=not current.is_empty()
+		var replacement:=false
+		if still_current:
+			var closest:=AlertPolicy.ordinary_target(detections)
+			# Even if its cooldown prevents speech, a nearer ordinary object
+			# invalidates a farther ordinary announcement.
+			if AlertPolicy.hazard_tier(old)==99 and AlertPolicy.hazard_tier(current)==99 and not closest.is_empty() and closest["key"]!=old["key"]:
+				replacement=true
+			replacement=replacement or AlertPolicy.should_interrupt(available,old,float(current["distance_m"]),now-int(native_current["sent"]),native_history)
+		if still_current and not replacement:
+			_native_heartbeat_for(current)
+			_native_show_target(current)
 			return
-		native_speech_id += 1
+		native_speech_id+=1
 		_native_write("speech.json",{"id":native_speech_id,"text":""})
 		native_current.clear()
 		native_alert_caption=""
+	_native_heartbeat_for(available)
+	var display_target:=available if not available.is_empty() else AlertPolicy.nearest(detections)
+	_native_show_target(display_target)
 	if available.is_empty():
 		return
 	var key := str(available["key"])

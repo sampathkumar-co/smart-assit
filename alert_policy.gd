@@ -1,6 +1,5 @@
 extends RefCounted
-# Strict closest-only mode: pick the nearest valid range BEFORE applying speech
-# cooldowns. A farther object must never fill a gap in the nearest one's cooldown.
+const VEHICLES=["car","truck","bus","motorcycle","bicycle","train"]
 static func nearest(candidates: Array) -> Dictionary:
 	var best: Dictionary={}
 	var best_distance:=INF
@@ -17,38 +16,92 @@ static func nearest(candidates: Array) -> Dictionary:
 			best_distance=distance
 	return best
 
-static func choose(candidates: Array, history: Dictionary, attempts: Dictionary, now: int) -> Dictionary:
-	var d:=nearest(candidates)
-	if d.is_empty():
-		return {}
+
+# Risk comes from observed proximity and relative closing, not a guarantee of collision.
+# Lower tiers are more urgent; 99 means ordinary.
+static func hazard_tier(d: Dictionary) -> int:
+	var distance:=float(d.get("distance_m",INF))
+	if not is_finite(distance) or distance<=0.0:
+		return 99
+	var name:=str(d.get("label",""))
+	var ahead:=str(d.get("direction",""))=="ahead"
+	var approaching:=bool(d.get("approaching",false))
+	var time:=float(d.get("time_to_near_s",999.0))
+	if (ahead and distance<=.8) or (approaching and time<=1.5):
+		return 0
+	if approaching and (time<=5.0 or distance<=8.0):
+		return 1
+	if name in VEHICLES and distance<=4.5:
+		return 2
+	return 99
+
+static func hazard_score(d: Dictionary) -> float:
+	if bool(d.get("approaching",false)):
+		return float(d.get("time_to_near_s",999.0))
+	return float(d.get("distance_m",INF))
+
+static func ordinary_target(candidates: Array) -> Dictionary:
+	var ordinary: Array=[]
+	for d in candidates:
+		if hazard_tier(d)==99:
+			ordinary.append(d)
+	return nearest(ordinary)
+
+static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: int) -> bool:
 	var key:=str(d.get("key",""))
 	var distance:=float(d["distance_m"])
 	var last: Dictionary=history.get(key,{})
-	var fresh:=last.is_empty()
-	var label_changed:=not fresh and str(last.get("label",""))!=str(d.get("label",""))
-	var closer:=not fresh and float(last.get("distance_m",99.0))-distance>=.65
-	var changed_side:=not fresh and str(last.get("direction",""))!=str(d.get("direction",""))
-	var approaching:=bool(d.get("approaching",false))
-	var motion_changed:=approaching and not bool(last.get("approaching",false))
-	var interval:=2600 if distance<=1.2 else (4500 if distance<=3.5 else 10000)
-	if approaching:
-		interval=2200
 	if now-int(attempts.get(key,-10000))<550:
-		return {}
-	if not fresh and not label_changed and not closer and not changed_side and not motion_changed and now-int(last.get("at",-10000))<interval:
-		return {}
-	return d.duplicate()
+		return false
+	if last.is_empty():
+		return true
+	var tier:=hazard_tier(d)
+	var label_changed:=str(last.get("label",""))!=str(d.get("label",""))
+	var changed_side:=str(last.get("direction",""))!=str(d.get("direction",""))
+	var motion_changed:=bool(d.get("approaching",false)) and not bool(last.get("approaching",false))
+	if tier!=99:
+		var escalated:=tier<int(last.get("hazard_tier",99))
+		var repeat_interval:=3000 if tier==0 else 6000
+		return escalated or motion_changed or label_changed or now-int(last.get("at",-10000))>=repeat_interval
+	var closer:=float(last.get("distance_m",99.0))-distance>=.65
+	var interval:=2600 if distance<=1.2 else (4500 if distance<=3.5 else 10000)
+	return label_changed or changed_side or closer or motion_changed or now-int(last.get("at",-10000))>=interval
 
-# Switch away from a farther object immediately when the nearest one changes.
-# Same-object updates may interrupt after a short phrase has started.
+static func choose(candidates: Array, history: Dictionary, attempts: Dictionary, now: int) -> Dictionary:
+	var hazards: Array=[]
+	for item in candidates:
+		var d: Dictionary=item
+		if hazard_tier(d)!=99 and due(d,history,attempts,now):
+			hazards.append(d)
+	hazards.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
+		var ta:=hazard_tier(a)
+		var tb:=hazard_tier(b)
+		if ta!=tb:
+			return ta<tb
+		return hazard_score(a)<hazard_score(b))
+	if not hazards.is_empty():
+		return hazards[0].duplicate()
+	# Already-warned hazards must not starve the nearest ordinary object.
+	# Never fall through to a second ordinary object on cooldown.
+	var closest:=ordinary_target(candidates)
+	if not closest.is_empty() and due(closest,history,attempts,now):
+		return closest.duplicate()
+	return {}
+
 static func should_interrupt(next: Dictionary, old: Dictionary, old_distance: float, elapsed: int, _history: Dictionary) -> bool:
 	if next.is_empty():
 		return false
-	if next["key"]!=old["key"]:
-		return float(next["distance_m"])<old_distance
-	if elapsed<400:
-		return false
-	return (str(old.get("label",""))=="unidentified obstacle" and str(next.get("label",""))!="unidentified obstacle" and old_distance>.8) or (bool(next.get("approaching",false)) and not bool(old.get("approaching",false)))
+	if next["key"]==old["key"]:
+		if elapsed<400:
+			return false
+		return (str(old.get("label",""))=="unidentified obstacle" and str(next.get("label",""))!="unidentified obstacle" and old_distance>.8) or (bool(next.get("approaching",false)) and not bool(old.get("approaching",false)))
+	var new_tier:=hazard_tier(next)
+	var old_tier:=hazard_tier(old)
+	if new_tier<old_tier:
+		return true
+	if new_tier!=99 or old_tier!=99:
+		return new_tier==old_tier and elapsed>=400 and hazard_score(next)+.75<hazard_score(old)
+	return float(next["distance_m"])<old_distance
 
 static func phrase_for(d: Dictionary, lang: String, templates: Dictionary) -> String:
 	var name := str(d.get("label",""))
