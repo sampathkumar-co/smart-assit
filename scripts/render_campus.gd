@@ -159,7 +159,7 @@ func _run() -> void:
 				sun.rotation_degrees=Vector3(rng.randf_range(-68,-25),rng.randf_range(-90,90),0)
 				sun.light_energy=rng.randf_range(.55,1.05)
 				env.environment.ambient_light_energy=rng.randf_range(.55,.95)
-				var stem:=split+"-"+kind+"-%04d"%i
+				var stem: String = split+"-"+str(kind)+"-%04d"%i
 				_mask_mode(false)
 				var rgb:=await _render()
 				rgb.save_png(out.path_join(stem+".png"))
