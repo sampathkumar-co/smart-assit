@@ -1,0 +1,26 @@
+name: Publish trained campus model
+on:
+  push:
+    branches: ['codex/smart-assit-rigged-student']
+    paths: ['.github/workflows/publish-campus.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-detector-validated
+          run-id: 47528207720
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: model
+      - name: Verify and publish existing validated model
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python -c 'import json; from pathlib import Path; p=Path("model"); assert (p/"campus-yolov8n.onnx").stat().st_size>1000000; assert json.loads((p/"holdout-metrics.json").read_text())["accepted"] is True'
+          (cd model && zip ../campus-detector-validated.zip campus-yolov8n.onnx holdout-metrics.json)
+          gh release create campus-model-v1 --repo "$GITHUB_REPOSITORY" --target 0fd74a0107bba80df42ccc957c2dcd83506e4373 --title "Campus model v1" --notes "Validated simulator-only 20-class detector from run 47528207720. Held-out mAP50 76.83%; not validated for real-world mobility." campus-detector-validated.zip
