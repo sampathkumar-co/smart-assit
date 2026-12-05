@@ -39,3 +39,27 @@ test("voice language parser rejects ambiguous and unknown selections",()=>{
  const mod={exports:{}};new Function("module",source)(mod);
  for(const [input,code] of [["Telugu","te"],["I choose English","en"],["हिंदी","hi"],["తెలుగు","te"],["English or Hindi",null],["French",null]])assert.equal(mod.exports.parseLanguage(input),code);
 });
+
+test("startup speaks choices before listening and selects only from recognition",()=>{
+ const requests=[], recognizers=[], timers=new Map();
+ let nextId=0;
+ class Recognition {
+  constructor(){recognizers.push(this);}
+  start(){this.started=true;}
+  abort(){this.aborted=true;}
+ }
+ class Utterance{constructor(text){this.text=text;}}
+ const speechSynthesis={cancel(){},speak(u){requests.push(u);},getVoices(){return [];}};
+ const window={SpeechRecognition:Recognition,speechSynthesis,addEventListener(){}};
+ new Function("window","speechSynthesis","SpeechSynthesisUtterance","setTimeout","clearTimeout","module",source)(window,speechSynthesis,Utterance,fn=>{timers.set(++nextId,fn);return nextId;},id=>timers.delete(id),undefined);
+ window.smartAssistBeginLanguageSelection();
+ assert.match(requests[0].text,/Telugu, English, or Hindi/);
+ assert.equal(recognizers.length,0);
+ requests[0].onend();
+ assert.equal(recognizers[0].started,true);
+ recognizers[0].onresult({resultIndex:0,results:[[{transcript:"Telugu"}]]});
+ assert.equal(JSON.parse(window.smartAssistLanguageState()).selected,"te");
+ assert.equal(requests.at(-1).lang,"te-IN");
+ assert.equal(requests.at(-1).text,"తెలుగు భాష ఎంపిక చేయబడింది.");
+ assert.equal(recognizers[0].aborted,true);
+});
