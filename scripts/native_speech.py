@@ -1,6 +1,7 @@
 """Latest-only native speech with visibility heartbeat and cancellable child process."""
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -34,7 +35,34 @@ def stop_process(child):
 def valid(key, keys, age):
     return bool(key) and key in keys and age <= .55
 
+def installed_voices():
+    if sys.platform != "darwin":
+        return {}
+    try:
+        lines=subprocess.check_output(["/usr/bin/say","-v","?"],text=True,timeout=5).splitlines()
+        result={}
+        for line in lines:
+            match=re.match(r"^(.+?)\\s+([a-z]{2}_[A-Z]{2})\\s+#",line)
+            if match:
+                name,locale=match.groups()
+                code=locale[:2]
+                if code not in result or locale==code+"_IN":
+                    result[code]=name.strip()
+        return result
+    except (OSError,subprocess.SubprocessError):
+        return {}
+
+def command_for(req, voices):
+    code=req["language"]
+    if sys.platform=="darwin" and (code in voices or code=="en"):
+        command=["/usr/bin/say","-r","235"]
+        if code in voices:
+            command+=["-v",voices[code]]
+        return command+[req["text"]]
+    return [sys.executable,str(Path(__file__).with_name("voice_language.py")),"--speak",code,req["text"]]
+
 def supervise(folder, stop_event):
+    voices=installed_voices()
     state=folder/"speech-state.json"
     child=None
     active_id=-1
@@ -71,7 +99,7 @@ def supervise(folder, stop_event):
                 active_key=req.get("key","")
                 if req.get("text") and valid(active_key,keys,now-heartbeat_at):
                     try:
-                        child=subprocess.Popen([sys.executable,str(Path(__file__).with_name("voice_language.py")),"--speak",req["language"],req["text"]],start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                        child=subprocess.Popen(command_for(req,voices),start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                         child_started=time.monotonic()
                         publish(state,{"id":active_id,"busy":True,"result":"playing"})
                     except OSError:

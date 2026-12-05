@@ -69,10 +69,20 @@ func _initialize() -> void:
 		push_error("Repeated person starved a new nearby object")
 		quit(1)
 		return
-	var unknown := Depth.current_candidates({},hits,tracks,4000)
+	var unknown := Depth.current_candidates({},hits,tracks,5000)
 	if unknown.is_empty() or unknown[0]["label"]!="unidentified obstacle":
 		push_error("Expired classification reused")
 		quit(1)
 		return
-	print("Depth, wall, floor rejection, nearest-first, live visibility, fairness and stale-label checks passed")
+	var thin := Depth.current_candidates({},[{"collider_id":98,"distance_m":.5,"direction":"right"}],{},1200)
+	if thin.size()!=1 or thin[0]["direction"]!="right":
+		push_error("Single close body-ray obstacle was dropped")
+		quit(1)
+		return
+	var critical := {"key":"98","label":"pole","direction":"right","distance_m":.5}
+	if Policy.choose([person,critical],{}, {},4000).get("label")!="pole":
+		push_error("Critical side obstacle was neglected")
+		quit(1)
+		return
+	print("Depth, live visibility, fairness, thin obstacle, side urgency and stale-label checks passed")
 	quit(0)

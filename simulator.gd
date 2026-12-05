@@ -4,6 +4,7 @@ const Overlay = preload("res://overlay.gd")
 const Depth = preload("res://simulator_depth.gd")
 const AlertPolicy = preload("res://alert_policy.gd")
 var live_timer := 0.0
+var native_directions: Dictionary = {}
 var native_tracks: Dictionary = {}
 var native_history: Dictionary = {}
 var native_attempts: Dictionary = {}
@@ -87,6 +88,8 @@ func _ready() -> void:
 		if mode != DisplayServer.WINDOW_MODE_FULLSCREEN and mode != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 		period = .35
+		# Walking demo pace, still adjustable in the dashboard.
+		speed = 1.35
 	var base := ColorRect.new()
 	base.color = Color("#101a23")
 	base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -438,7 +441,7 @@ func _physics_process(delta: float) -> void:
 	player.move_and_slide()
 	if active and web == null and not native_folder.is_empty():
 		live_timer += delta
-		if live_timer >= .16:
+		if live_timer >= .10:
 			live_timer = 0.0
 			_native_live_update()
 	if smoke and first_contact.is_empty() and player.get_slide_collision_count() > 0:
@@ -621,7 +624,7 @@ func _process(delta: float) -> void:
 			elif _capture_matches_camera():
 				overlay.call("set_detections", detections)
 			var speech_candidates := detections.duplicate()
-			if web == null and submitted_image != null and Time.get_ticks_msec()-capture_time_ms <= 1200:
+			if web == null and submitted_image != null and Time.get_ticks_msec()-capture_time_ms <= 1500:
 				_native_learn_tracks(detections)
 			var lines: PackedStringArray = []
 			for item in Depth.rank(speech_candidates).slice(0, 3):
@@ -710,6 +713,7 @@ func _native_state() -> Dictionary:
 
 func _native_clear_alerts() -> void:
 	native_tracks.clear()
+	native_directions.clear()
 	native_history.clear()
 	native_attempts.clear()
 	native_current.clear()
@@ -729,17 +733,25 @@ func _native_learn_tracks(detections: Array) -> void:
 		if not seen.has(id) or float(d.get("score",0))>float(seen[id].get("score",0)):
 			seen[id]={"label":label_name,"score":float(d.get("score",0)),"seen":now}
 	for id in seen:
-		native_tracks[id]=seen[id]
+		var prior: Dictionary = native_tracks.get(id,{})
+		var current: Dictionary = seen[id]
+		# One low-confidence class flip should not rename a tracked object.
+		if not prior.is_empty() and prior["label"]!=current["label"] and now-int(prior["seen"])<1000 and float(current["score"])<float(prior["score"])+.12:
+			continue
+		native_tracks[id]=current
 
 func _native_live_update() -> void:
 	if not is_instance_valid(camera) or not is_instance_valid(player):
 		return
 	var now := Time.get_ticks_msec()
 	for id in native_tracks.keys():
-		if now-int(native_tracks[id].get("seen",0))>1800:
+		if now-int(native_tracks[id].get("seen",0))>3500:
 			native_tracks.erase(id)
-	var grid := Depth.capture(camera,player,view.size)
-	var detections := Depth.current_candidates(grid,Depth.body_hits(player),native_tracks,now)
+	var grid := Depth.capture(camera,player,view.size,3)
+	var detections := Depth.current_candidates(grid,Depth.body_hits(player),native_tracks,now,native_directions)
+	native_directions.clear()
+	for d in detections:
+		native_directions[d["key"]]=d["direction"]
 	var keys: Array = []
 	if voice.button_pressed:
 		for d in detections:
@@ -774,11 +786,12 @@ func _native_announce(detections: Array) -> void:
 		var still_current := false
 		var current_distance := INF
 		for d in detections:
-			if d["key"]==old["key"] and d["direction"]==old["direction"] and d["label"]==old["label"]:
+			if d["key"]==old["key"]:
+				# Small direction/label jitter must not truncate every spoken warning.
 				still_current=true
 				current_distance=float(d["distance_m"])
 				break
-		var urgent_replacement: bool = not available.is_empty() and available["key"]!=old["key"] and available["direction"]=="ahead" and float(available["distance_m"])<=1.0 and float(available["distance_m"])+.6<current_distance and now-int(native_current["sent"])>650
+		var urgent_replacement: bool = not available.is_empty() and available["key"]!=old["key"] and float(available["distance_m"])<=1.4 and float(available["distance_m"])+.5<current_distance and now-int(native_current["sent"])>350
 		if still_current and not urgent_replacement:
 			return
 		native_speech_id += 1
@@ -795,11 +808,12 @@ func _native_announce(detections: Array) -> void:
 	if phrase.is_empty():
 		return
 	var meters := float(available["distance_m"])
-	var spoken_range := "%.1f" % (roundf(meters*2.0)/2.0 if meters>=3.0 else meters)
+	var spoken_range := "%.1f" % (roundf(meters*2.0)/2.0 if meters>=2.0 else meters)
+	var urgent := meters<=1.4
 	match selected_language:
-		"te": phrase=phrase.trim_suffix(" గుర్తించబడింది.")+", "+spoken_range+" మీటర్లు."
-		"hi": phrase=phrase.trim_suffix(" का पता चला है।")+", "+spoken_range+" मीटर।"
-		_: phrase=label_name+(" ahead" if direction=="ahead" else " "+direction)+", "+spoken_range+" meters."
+		"te": phrase=phrase.trim_suffix(" గుర్తించబడింది.")+("." if urgent else ", "+spoken_range+" మీటర్లు.")
+		"hi": phrase=phrase.trim_suffix(" का पता चला है।")+("।" if urgent else ", "+spoken_range+" मीटर।")
+		_: phrase=("Obstacle" if label_name=="unidentified obstacle" else label_name)+(" ahead" if direction=="ahead" else " "+direction)+("." if urgent else ", "+spoken_range+" meters.")
 	native_speech_id += 1
 	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase}):
 		native_attempts[key]=now

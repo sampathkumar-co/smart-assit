@@ -5,7 +5,7 @@ const COLS := 64
 const ROWS := 36
 const MAX_RANGE := 30.0
 
-static func capture(camera: Camera3D, player: CollisionObject3D, pixels: Vector2i) -> Dictionary:
+static func capture(camera: Camera3D, player: CollisionObject3D, pixels: Vector2i, stride: int = 1) -> Dictionary:
 	var ranges := PackedFloat32Array()
 	var ids := PackedInt64Array()
 	ranges.resize(COLS*ROWS)
@@ -20,8 +20,8 @@ static func capture(camera: Camera3D, player: CollisionObject3D, pixels: Vector2
 	var query := PhysicsRayQueryParameters3D.new()
 	query.exclude = excluded
 	query.collide_with_areas = false
-	for y in range(ROWS):
-		for x in range(COLS):
+	for y in range(0,ROWS,stride):
+		for x in range(0,COLS,stride):
 			var p := Vector2((x+.5)*pixels.x/COLS,(y+.5)*pixels.y/ROWS)
 			var origin := camera.project_ray_origin(p)
 			query.from = origin
@@ -64,7 +64,7 @@ static func associate(box: Array, grid: Dictionary, surface := false) -> Diction
 			var id := ids[index]
 			if u >= left+w*.16 and u <= right-w*.16 and v >= top+h*.12 and v <= bottom-h*.12:
 				total += 1
-				if id > 0 and ranges[index] > 0.0 and (not surface or vertical.size() == ranges.size() and vertical[index] == 1):
+				if id > 0 and ranges[index] > 0.0 and (vertical.is_empty() or vertical[index] == 1):
 					if not groups.has(id):
 						groups[id] = []
 					groups[id].append(float(ranges[index]))
@@ -76,7 +76,7 @@ static func associate(box: Array, grid: Dictionary, surface := false) -> Diction
 	var best_id := 0
 	for id in groups:
 		var samples: Array = groups[id]
-		if samples.size() < 2 or samples.size() < total*.18:
+		if samples.size() < 2 or samples.size() < total*(.18 if surface else .10):
 			continue
 		# Reject surfaces spread across the background, not a localized object.
 		var spill := int(outside.get(id,0))
@@ -184,12 +184,12 @@ static func body_hits(player: CollisionObject3D) -> Array:
 	var excluded: Array[RID] = [player.get_rid()]
 	query.exclude=excluded
 	var space := world.direct_space_state
-	for height in [.28,.55,.88,1.25]:
-		for i in range(-12,13):
-			var angle := float(i)*PI/36.0
+	for height in [.13,.30,.55,.85,1.25,1.60]:
+		for i in range(-35,36):
+			var angle := float(i)*PI/72.0
 			var direction := -player.global_transform.basis.z.rotated(Vector3.UP,angle)
 			query.from=player.global_position+Vector3.UP*float(height)
-			query.to=query.from+direction*4.0
+			query.to=query.from+direction*5.5
 			var hit := space.intersect_ray(query)
 			if hit.is_empty():
 				continue
@@ -198,11 +198,11 @@ static func body_hits(player: CollisionObject3D) -> Array:
 				continue
 			var point: Vector3 = hit["position"]
 			var rid: RID = hit["rid"]
-			var side := "left" if angle>.22 else ("right" if angle<-.22 else "ahead")
-			hits.append({"collider_id":rid.get_id(),"distance_m":query.from.distance_to(point),"direction":side})
+			var side := "left" if angle>.26 else ("right" if angle<-.26 else "ahead")
+			hits.append({"collider_id":rid.get_id(),"distance_m":query.from.distance_to(point),"direction":side,"angle":angle,"body":true})
 	return hits
 
-static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary, now: int) -> Array:
+static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary, now: int, previous: Dictionary = {}) -> Array:
 	var groups: Dictionary = {}
 	var ranges: PackedFloat32Array = grid.get("ranges",PackedFloat32Array())
 	var ids: PackedInt64Array = grid.get("ids",PackedInt64Array())
@@ -215,30 +215,51 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 					continue
 				var u := (x+.5)/COLS
 				var side := "left" if u<1.0/3.0 else ("right" if u>2.0/3.0 else "ahead")
-				_add_range(groups,ids[i],ranges[i],side)
+				_add_range(groups,ids[i],ranges[i],side,false)
 	for hit in body:
-		_add_range(groups,int(hit["collider_id"]),float(hit["distance_m"]),str(hit["direction"]))
+		_add_range(groups,int(hit["collider_id"]),float(hit["distance_m"]),str(hit["direction"]),true)
 	var result: Array = []
 	for id in groups:
-		var entries: Array = groups[id]
-		if entries.size()<3:
-			continue
+		var all_entries: Array = groups[id]
+		var body_entries: Array = []
+		for entry in all_entries:
+			if entry["body"]:
+				body_entries.append(entry)
+		var entries: Array = body_entries if not body_entries.is_empty() else all_entries
 		entries.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a["distance_m"])<float(b["distance_m"]))
-		var closest: Dictionary = entries[floori((entries.size()-1)*.15)]
+		# A short, low body ray can be the only hit on a thin pole or cropped bin.
+		# Retain even a single close body hit; require two camera samples.
+		if entries.size()<2 and (body_entries.is_empty() or float(entries[0]["distance_m"])>2.0):
+			continue
+		var closest: Dictionary = entries[floori((entries.size()-1)*.10)]
 		var distance := float(closest["distance_m"])
 		var track: Dictionary = tracks.get(id,{})
-		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=1800
-		if not named and distance>3.2:
+		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=3500
+		var side_limit := 2.8 if closest["direction"]!="ahead" else 4.6
+		if not named and distance>side_limit:
 			continue
 		if named and distance>6.0:
 			continue
+		var votes := {"left":0,"ahead":0,"right":0}
+		for entry in entries:
+			if float(entry["distance_m"])<=distance+.35:
+				votes[entry["direction"]]=int(votes[entry["direction"]])+1
+		var direction := str(closest["direction"])
+		for side in votes:
+			if int(votes[side])>int(votes[direction]):
+				direction=side
+		var old := str(previous.get(str(id),""))
+		if votes.has(old) and int(votes[old])>0 and int(votes[old])+1>=int(votes[direction]):
+			direction=old
 		var label_name := str(track["label"]) if named else "unidentified obstacle"
-		result.append({"key":str(id),"collider_id":id,"label":label_name,"direction":closest["direction"],"distance_m":maxf(.1,snappedf(distance,.1)),"score":float(track.get("score",0.0)) if named else 0.0,"distance_source":"simulator_live_range"})
+		result.append({"key":str(id),"collider_id":id,"label":label_name,"direction":direction,
+			"distance_m":maxf(.1,snappedf(distance,.1)),"score":float(track.get("score",0.0)) if named else 0.0,
+			"distance_source":"simulator_live_range","body_hit":not body_entries.is_empty()})
 	return rank(result)
 
-static func _add_range(groups: Dictionary,id: int,distance: float,side: String) -> void:
+static func _add_range(groups: Dictionary,id: int,distance: float,side: String,body: bool) -> void:
 	if id==0 or distance<=.05:
 		return
 	if not groups.has(id):
 		groups[id]=[]
-	groups[id].append({"distance_m":distance,"direction":side})
+	groups[id].append({"distance_m":distance,"direction":side,"body":body})

@@ -127,7 +127,7 @@ def main(folder):
                 detections=infer(session,path)
                 if campus is not None:
                     try:
-                        specialized=infer(campus,path,CAMPUS_LABELS,.30)
+                        specialized=infer(campus,path,CAMPUS_LABELS,.25)
                         # Retain unrelated COCO classes and do not suppress a person with a wall.
                         detections=[d for d in detections if not any(iou(d["box"],s["box"])>.50 and (d["label"]==s["label"] or s["label"] not in ("wall","window","door","railing")) for s in specialized)]+specialized
                         detections=sorted(detections,key=lambda d:d["score"],reverse=True)[:40]
