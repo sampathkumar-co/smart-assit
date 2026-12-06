@@ -115,3 +115,6 @@ Road mode uses short location-first phrases, whole metres qualified as approxima
 
 ### Serialized voice playback
 The native supervisor owns one audio process group at a time. Replacement waits for termination and reaping, followed by a 300 ms quiet interval. A shared per-user audio lock prevents concurrent native announcement sessions; a pending request remains acknowledged as waiting. Minor changes in ordinary object ranking no longer cause rapid interruptions. Immediate hazards can still preempt a less urgent warning, but audio is serialized. Linux subprocess tests exercise replacement and timing; actual macOS audio-device behavior remains to be verified.
+
+### Transactional voice playback
+Native guidance uses file synthesis and synchronous afplay rather than direct say output. Startup and obstacle speech share the same per-user audio lock. A 550 ms quiet interval follows audio termination. Godot sends one cancellation transaction, waits for acknowledgment, and recomputes the priority from current measurements before speaking again. Ordinary alerts finish rather than being cut by another normal alert; only imminent hazards or clearly obsolete warnings can cancel playback. A brief loss of a tracked object does not immediately truncate speech. Linux validation exercises process scheduling and priority; actual macOS audio remains unverified.

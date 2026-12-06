@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-GAP_SECONDS = .30
+GAP_SECONDS = .55
 MAX_SPEECH_SECONDS = 12.0
 
 def open_audio_lock():
@@ -83,16 +83,36 @@ def installed_voices():
     except (OSError,subprocess.SubprocessError):
         return {}
 
-def command_for(req, voices):
+def render_command(req, voices, output):
+    """Generate an audio file; this process never plays sound."""
     code=req["language"]
-    if sys.platform=="darwin" and (code in voices or code=="en"):
-        command=["/usr/bin/say"]
-        if code!="en":
-            command+=["-r","280" if code=="te" else "235"]
-        if code in voices:
-            command+=["-v",voices[code]]
-        return command+[req["text"]]
-    return [sys.executable,str(Path(__file__).with_name("voice_language.py")),"--speak",code,req["text"]]
+    command=["/usr/bin/say","-o",str(output)]
+    if code!="en":
+        command+=["-r","280" if code=="te" else "235"]
+    if code in voices:
+        command+=["-v",voices[code]]
+    return command+[req["text"]]
+
+def command_for(req, voices):
+    # On macOS the helper first synthesizes to a private file, then performs
+    # synchronous playback with the one owned afplay process. No live 'say'
+    # utterance is handed to the system speech server.
+    return [sys.executable,str(Path(__file__).resolve()),"--play",
+            json.dumps(req,ensure_ascii=False),json.dumps(voices)]
+
+def play_request(req, voices):
+    code=req["language"]
+    with tempfile.TemporaryDirectory(prefix="smart-assit-voice-") as folder:
+        audio=Path(folder)/"speech.aiff"
+        if sys.platform=="darwin" and (code in voices or code=="en"):
+            subprocess.run(render_command(req,voices,audio),check=True,timeout=9)
+        else:
+            from gtts import gTTS
+            audio=Path(folder)/"speech.mp3"
+            gTTS(req["text"],lang=code,timeout=8).save(str(audio))
+        inherited=tuple(int(v) for v in os.environ.get("SMART_ASSIT_AUDIO_FD","").split(",") if v.isdigit())
+        subprocess.run(["/usr/bin/afplay",str(audio)],check=True,timeout=12,pass_fds=inherited)
+    return 0
 
 def supervise(folder, stop_event):
     voices=installed_voices()
@@ -123,7 +143,7 @@ def supervise(folder, stop_event):
                 pending=req
             if child is not None:
                 finished=child.poll() is not None
-                cancelled=(not valid(active_key,keys,now-heartbeat_at) or
+                cancelled=(active_key not in keys or now-heartbeat_at>2.0 or
                            now-child_started>MAX_SPEECH_SECONDS or
                            (pending is not None and pending["id"]!=active_id))
                 if finished or cancelled:
@@ -151,7 +171,7 @@ def supervise(folder, stop_event):
                     # cannot immediately permit another session to start audio.
                     try:
                         child=subprocess.Popen(command_for(pending,voices),start_new_session=True,
-                                               pass_fds=(fd,),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                                               pass_fds=(fd,),env={**os.environ,"SMART_ASSIT_AUDIO_FD":str(fd)},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                         child_started=time.monotonic()
                         publish(state,{"id":active_id,"busy":True,"result":"playing"})
                     except OSError:
@@ -167,3 +187,6 @@ def supervise(folder, stop_event):
         if locked:
             time.sleep(GAP_SECONDS)
         os.close(fd)
+
+if __name__=="__main__" and len(sys.argv)==4 and sys.argv[1]=="--play":
+    raise SystemExit(play_request(json.loads(sys.argv[2]),json.loads(sys.argv[3])))

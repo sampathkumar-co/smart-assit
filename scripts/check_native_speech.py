@@ -10,11 +10,11 @@ assert child.poll() is not None
 print("Native speech heartbeat and process-group cancellation checks passed")
 
 from unittest.mock import patch
-from native_speech import command_for
+from native_speech import render_command
 with patch("native_speech.sys.platform","darwin"):
     voices={"en":"EnglishVoice","te":"TeluguVoice","hi":"HindiVoice"}
     for code in voices:
-        cmd=command_for({"language":code,"text":"test"},voices)
+        cmd=render_command({"language":code,"text":"test"},voices,"test.aiff")
         assert ("-r" not in cmd) if code=="en" else (cmd[cmd.index("-r")+1]==("280" if code=="te" else "235"))
 print("English default, Telugu 280 and Hindi 235 wpm checks passed")
 
@@ -68,3 +68,16 @@ with TemporaryDirectory() as tmp:
             end.set(); beat.join(timeout=2); worker.join(timeout=3)
         assert not worker.is_alive()
 print("Real supervisor replacement and quiet-gap integration test passed")
+
+# Verify the lock spans the playback gap across separate supervisors.
+from native_speech import open_audio_lock, try_lock
+import os
+fd1=open_audio_lock()
+fd2=open_audio_lock()
+try:
+    assert try_lock(fd1)
+    assert not try_lock(fd2)
+finally:
+    os.close(fd1)
+    os.close(fd2)
+print("Cross-session audio exclusion passed")

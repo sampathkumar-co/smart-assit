@@ -19,6 +19,9 @@ var native_attempts: Dictionary = {}
 var native_current: Dictionary = {}
 var native_heartbeat := 0
 var native_alert_caption := ""
+var native_cancel_id := -1
+var native_quiet_until := 0
+var native_last_finished: Dictionary = {}
 var capture_depth: Dictionary = {}
 var capture_time_ms := 0
 var native_last_distance: Dictionary = {}
@@ -760,6 +763,9 @@ func _native_clear_alerts() -> void:
 	native_history.clear()
 	native_attempts.clear()
 	native_current.clear()
+	native_cancel_id=-1
+	native_quiet_until=Time.get_ticks_msec()+600
+	native_last_finished.clear()
 	native_alert_caption = ""
 	native_heartbeat += 1
 	_native_write("speech-valid.json",{"tick":native_heartbeat,"keys":[]})
@@ -823,27 +829,36 @@ func _native_show_target(target: Dictionary) -> void:
 	result.text=risk_text+"%s  ·  %s  ·  %.1f m%s" % [target["label"],target["direction"],float(target["distance_m"]),motion_text]
 
 func _native_announce(detections: Array) -> void:
-	var now := Time.get_ticks_msec()
-	var ack_path := native_folder.path_join("speech-state.json")
-	var ack: Variant = JSON.parse_string(FileAccess.get_file_as_string(ack_path)) if FileAccess.file_exists(ack_path) else null
+	var now:=Time.get_ticks_msec()
+	var ack_path:=native_folder.path_join("speech-state.json")
+	var ack: Variant=JSON.parse_string(FileAccess.get_file_as_string(ack_path)) if FileAccess.file_exists(ack_path) else null
+	# Cancellation is a separate transaction. Do not overwrite it with another
+	# utterance until the audio owner confirms it has stopped.
+	if native_cancel_id>=0:
+		_native_heartbeat_for({})
+		if ack is Dictionary and int(ack.get("id",-1))==native_cancel_id and not bool(ack.get("busy",false)):
+			native_cancel_id=-1
+			native_current.clear()
+			native_quiet_until=now+550
+		else:
+			return
 	if not native_current.is_empty():
-		var matching: bool = ack is Dictionary and int(ack.get("id",-1))==int(native_current["id"])
-		if matching and not ack.get("busy",false):
+		var matching: bool=ack is Dictionary and int(ack.get("id",-1))==int(native_current["id"])
+		if matching and not bool(ack.get("busy",false)):
 			if ack.get("result")=="done":
-				var completed: Dictionary = native_current["detection"].duplicate()
+				var completed: Dictionary=native_current["detection"].duplicate()
 				completed["at"]=now
 				completed["hazard_tier"]=AlertPolicy.hazard_tier(completed)
 				native_history[completed["key"]]=completed
+				native_last_finished=completed
 			if ack.get("result")=="failed":
 				native_alert_caption="Audio output failed: "+native_alert_caption
 			native_current.clear()
-		# A request can legitimately be waiting for the audio lock or quiet gap.
-		# Do not abandon it and start another phrase before acknowledgement.
-		elif not matching and now-int(native_current["sent"])>14000:
-			native_speech_id+=1
-			_native_write("speech.json",{"id":native_speech_id,"text":""})
-			native_current.clear()
-	var available := AlertPolicy.choose(detections,native_history,native_attempts,now)
+			native_quiet_until=now+550
+		elif now-int(native_current["sent"])>18000:
+			_native_cancel_speech()
+			return
+	var available:=AlertPolicy.choose(detections,native_history,native_attempts,now)
 	if not native_current.is_empty():
 		var old: Dictionary=native_current["detection"]
 		var current: Dictionary={}
@@ -851,41 +866,46 @@ func _native_announce(detections: Array) -> void:
 			if d["key"]==old["key"]:
 				current=d
 				break
-		var still_current:=not current.is_empty()
-		var replacement:=false
-		if still_current:
-			# Cancel a clearly obsolete road phrase rather than finishing a wrong-side warning.
-			if current_scene=="road" and (AlertPolicy.opposite_sides(str(old["direction"]),str(current["direction"])) or (bool(old.get("approaching",false)) and bool(current.get("receding",false)))):
-				replacement=true
-			var closest:=AlertPolicy.ordinary_target(detections)
-			# Even if its cooldown prevents speech, a nearer ordinary object
-			# invalidates a farther ordinary announcement.
-			if AlertPolicy.hazard_tier(old)==99 and AlertPolicy.hazard_tier(current)==99 and not closest.is_empty() and closest["key"]!=old["key"] and float(closest["distance_m"])+.65<float(current["distance_m"]):
-				replacement=true
-			replacement=replacement or AlertPolicy.should_interrupt(available,old,float(current["distance_m"]),now-int(native_current["sent"]),native_history)
-		if still_current and not replacement:
-			_native_heartbeat_for(current)
-			_native_show_target(current)
+		var elapsed:=now-int(native_current["sent"])
+		# A small visibility gap is normal during movement; do not chop a
+		# phrase on a single missing frame. Cancel after sustained loss.
+		var obsolete:=false
+		if current.is_empty():
+			if not native_current.has("lost_at"):
+				native_current["lost_at"]=now
+			obsolete=now-int(native_current["lost_at"])>=450
+		else:
+			native_current.erase("lost_at")
+			obsolete=AlertPolicy.opposite_sides(str(old.get("direction","")),str(current.get("direction",""))) or (bool(old.get("approaching",false)) and bool(current.get("receding",false)))
+		if obsolete or AlertPolicy.should_interrupt(available,old,float(current.get("distance_m",old["distance_m"])),elapsed,native_history):
+			_native_cancel_speech()
 			return
-		native_speech_id+=1
-		_native_write("speech.json",{"id":native_speech_id,"text":""})
-		native_current.clear()
-		native_alert_caption=""
-	_native_heartbeat_for(available)
-	var display_target:=available if not available.is_empty() else AlertPolicy.nearest(detections)
-	_native_show_target(display_target)
-	if available.is_empty():
+		_native_heartbeat_for(old if current.is_empty() else current)
+		_native_show_target(old if current.is_empty() else current)
 		return
-	var key := str(available["key"])
-	var lang: Dictionary = native_phrases.get(selected_language,{})
-	var phrase := AlertPolicy.phrase_for(available,selected_language,lang)
+	# Choose again after the quiet interval, never speak a queued stale phrase.
+	_native_heartbeat_for({})
+	_native_show_target(available if not available.is_empty() else AlertPolicy.nearest(detections))
+	if now<native_quiet_until or available.is_empty():
+		return
+	var key:=str(available["key"])
+	var lang: Dictionary=native_phrases.get(selected_language,{})
+	var phrase:=AlertPolicy.phrase_for(available,selected_language,lang)
 	if phrase.is_empty():
 		return
-	native_speech_id += 1
+	_native_heartbeat_for(available)
+	native_speech_id+=1
 	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase}):
 		native_attempts[key]=now
 		native_alert_caption=phrase
 		native_current={"id":native_speech_id,"sent":now,"detection":available.duplicate()}
+
+func _native_cancel_speech() -> void:
+	_native_heartbeat_for({})
+	native_speech_id+=1
+	if _native_write("speech.json",{"id":native_speech_id,"text":""}):
+		native_cancel_id=native_speech_id
+	native_alert_caption=""
 
 func _stop_native() -> void:
 	_native_clear_alerts()

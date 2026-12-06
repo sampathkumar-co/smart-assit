@@ -181,7 +181,7 @@ def main(folder):
         time.sleep(.02)
     finally:
         stop_event.set()
-        speech_thread.join(timeout=1)
+        speech_thread.join(timeout=4)
         if (folder/"stop").exists():
             shutil.rmtree(folder,ignore_errors=True)
     return 0

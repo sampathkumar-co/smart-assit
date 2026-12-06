@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Voice-only startup language selection for the native macOS simulator."""
 import json
+import os
+import fcntl
+import time
 import re
 import subprocess
 import sys
@@ -30,29 +33,26 @@ def publish(path, message, selected=""):
     tmp.replace(path)
 
 def speak(text, code):
-    # macOS local voices first; online TTS only when a matching voice is unavailable.
+    from native_speech import open_audio_lock, installed_voices, play_request, GAP_SECONDS
+    fd=open_audio_lock()
     try:
-        voices = subprocess.check_output(["/usr/bin/say", "-v", "?"], text=True, timeout=10)
-        matches = []
-        for line in voices.splitlines():
-            item = re.match(r"^(.+?)\s+([a-z]{2}_[A-Z]{2})\s+#", line)
-            if item and item.group(2).startswith(code + "_"):
-                matches.append((item.group(2) != code + "_IN", item.group(1).strip()))
-        if matches:
-            voice = sorted(matches)[0][1]
-            subprocess.run(["/usr/bin/say", "-v", voice, text], check=True, timeout=25)
+        fcntl.flock(fd,fcntl.LOCK_EX)
+        # Child playback inherits lock if the startup helper is terminated.
+        previous=os.environ.get("SMART_ASSIT_AUDIO_FD")
+        os.environ["SMART_ASSIT_AUDIO_FD"]=str(fd)
+        try:
+            play_request({"language":code,"text":text},installed_voices())
             return True
-    except (OSError, subprocess.SubprocessError):
-        pass
-    try:
-        from gtts import gTTS
-        with tempfile.TemporaryDirectory() as folder:
-            audio = str(Path(folder) / "speech.mp3")
-            gTTS(text, lang=code, timeout=8).save(audio)
-            subprocess.run(["/usr/bin/afplay", audio], check=True, timeout=25)
-        return True
+        finally:
+            if previous is None:
+                os.environ.pop("SMART_ASSIT_AUDIO_FD",None)
+            else:
+                os.environ["SMART_ASSIT_AUDIO_FD"]=previous
+            time.sleep(GAP_SECONDS)
     except Exception:
         return False
+    finally:
+        os.close(fd)
 
 def main(path):
     try:

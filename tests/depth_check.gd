@@ -87,7 +87,7 @@ func _initialize() -> void:
 	var nearby := {"key":"55","label":"dustbin","direction":"right","distance_m":2.3}
 	var distant := {"key":"77","label":"person","direction":"ahead","distance_m":4.5}
 	var selected := Policy.choose([nearby,distant],{}, {},4000)
-	if selected.get("label")!="dustbin" or not Policy.should_interrupt(selected,distant,4.5,850,{}):
+	if selected.get("label")!="dustbin" or Policy.should_interrupt(selected,distant,4.5,850,{}):
 		push_error("2.3 m dustbin failed to interrupt distant person")
 		quit(1)
 		return
@@ -117,7 +117,7 @@ func _initialize() -> void:
 		push_error("Localized collider association lost valid partial object")
 		quit(1)
 		return
-	if not Policy.should_interrupt({"key":"55","label":"chair","distance_m":2.3},{"key":"55","label":"unidentified obstacle","direction":"ahead"},2.3,600,{}):
+	if Policy.should_interrupt({"key":"55","label":"chair","distance_m":2.3},{"key":"55","label":"unidentified obstacle","direction":"ahead"},2.3,600,{}):
 		push_error("Generic alert did not upgrade to recognized chair")
 		quit(1)
 		return

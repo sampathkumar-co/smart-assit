@@ -95,20 +95,21 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 static func opposite_sides(a: String,b: String) -> bool:
 	return (a=="left" and b=="right") or (a=="right" and b=="left")
 
-static func should_interrupt(next: Dictionary, old: Dictionary, old_distance: float, elapsed: int, _history: Dictionary) -> bool:
+static func should_interrupt(next: Dictionary, old: Dictionary, _old_distance: float, elapsed: int, _history: Dictionary) -> bool:
 	if next.is_empty():
 		return false
-	if next["key"]==old["key"]:
-		if elapsed<400:
-			return false
-		return (str(old.get("label",""))=="unidentified obstacle" and str(next.get("label",""))!="unidentified obstacle" and old_distance>.8) or (bool(next.get("approaching",false)) and not bool(old.get("approaching",false)))
-	var new_tier:=hazard_tier(next)
+	var next_tier:=hazard_tier(next)
 	var old_tier:=hazard_tier(old)
-	if new_tier<old_tier:
-		return new_tier==0 or elapsed>=750
-	if new_tier!=99 or old_tier!=99:
-		return new_tier==old_tier and elapsed>=400 and hazard_score(next)+.75<hazard_score(old)
-	return elapsed>=750 and float(next["distance_m"])+.65<old_distance
+	# Only imminent danger may cut off a sentence. Everything else is
+	# reconsidered from live measurements after the current audio completes.
+	if next_tier!=0:
+		return false
+	if next["key"]==old["key"]:
+		return old_tier>0
+	if old_tier>0:
+		return true
+	# Avoid two equally urgent hazards endlessly interrupting each other.
+	return elapsed>=1000 and hazard_score(next)+1.0<hazard_score(old)
 
 # Clear, compact road speech. Side indicates measured location, not trajectory.
 static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> String:
