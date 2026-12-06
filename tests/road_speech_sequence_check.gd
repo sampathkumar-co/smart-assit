@@ -1,0 +1,72 @@
+extends SceneTree
+const Simulator=preload("res://simulator.gd")
+const Policy=preload("res://alert_policy.gd")
+var sim: Control
+var folder: String
+func _initialize() -> void:
+	call_deferred("_run")
+func fail(message: String) -> void:
+	push_error(message)
+	_cleanup()
+	quit(1)
+func _cleanup() -> void:
+	if is_instance_valid(sim):
+		sim.set("native_folder","")
+		var result: Label=sim.get("result")
+		result.free()
+		sim.free()
+	if not folder.is_empty():
+		for file in DirAccess.get_files_at(folder):
+			DirAccess.remove_absolute(folder.path_join(file))
+		DirAccess.remove_absolute(folder)
+func request() -> Dictionary:
+	var data: Variant=JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("speech.json")))
+	return data if data is Dictionary else {}
+func _run() -> void:
+	folder=ProjectSettings.globalize_path("user://speech-test-%s"%Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(folder)
+	sim=Simulator.new()
+	sim.set("native_folder",folder)
+	sim.set("current_scene","road")
+	sim.set("result",Label.new())
+	sim.set("native_phrases",JSON.parse_string(FileAccess.get_file_as_string("res://scripts/native_phrases.json")))
+	var near: Dictionary={"key":"near","label":"car","direction":"left","distance_m":3.5,"approaching":true,"time_to_near_s":2.4,"road_mode":true}
+	var far: Dictionary={"key":"far","label":"truck","direction":"right","distance_m":8.0,"approaching":true,"time_to_near_s":.8,"road_mode":true}
+	var bin: Dictionary={"key":"bin","label":"dustbin","direction":"ahead","distance_m":1.5,"road_mode":true}
+	sim.call("_native_announce",[far,near,bin])
+	var first:=request()
+	if first.get("key")!="near":
+		fail("Scheduler did not submit closest moving vehicle: "+str(first))
+		return
+	var first_id:=int(first["id"])
+	sim.call("_native_write","speech-state.json",{"id":first_id,"busy":true,"result":"playing"})
+	# Far truck becomes closer; first car even leaves the current scan.
+	far["distance_m"]=2.0
+	for i in range(8):
+		sim.call("_native_announce",[far,bin])
+		await create_timer(.1).timeout
+		if int(request().get("id",-1))!=first_id:
+			fail("A moving vehicle phrase was replaced before playback acknowledgment")
+			return
+	sim.call("_native_write","speech-state.json",{"id":first_id,"busy":false,"result":"done"})
+	sim.call("_native_announce",[far,near,bin])
+	if int(request().get("id",-1))!=first_id:
+		fail("Next phrase started without quiet interval")
+		return
+	await create_timer(.65).timeout
+	sim.call("_native_announce",[near,far,bin])
+	var second:=request()
+	if second.get("key")!="far":
+		fail("Next moving vehicle was not selected from fresh ranges: "+str(second))
+		return
+	sim.call("_native_write","speech-state.json",{"id":second["id"],"busy":false,"result":"done"})
+	sim.call("_native_announce",[near,far,bin])
+	await create_timer(.65).timeout
+	sim.call("_native_announce",[near,far,bin])
+	var third:=request()
+	if third.get("key")!="bin":
+		fail("Nearest ordinary follow-up missing: "+str(third))
+		return
+	print("Actual simulator scheduler: nearest moving vehicle -> complete acknowledgment -> quiet interval -> next moving vehicle -> nearest ordinary obstacle")
+	_cleanup()
+	quit(0)

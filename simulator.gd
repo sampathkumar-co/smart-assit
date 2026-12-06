@@ -849,6 +849,7 @@ func _native_announce(detections: Array) -> void:
 				var completed: Dictionary=native_current["detection"].duplicate()
 				completed["at"]=now
 				completed["hazard_tier"]=AlertPolicy.hazard_tier(completed)
+				completed["moving_traffic"]=AlertPolicy.moving_traffic(completed)
 				native_history[completed["key"]]=completed
 				native_last_finished=completed
 			if ack.get("result")=="failed":
@@ -866,6 +867,13 @@ func _native_announce(detections: Array) -> void:
 			if d["key"]==old["key"]:
 				current=d
 				break
+		# A moving-road warning is a committed sentence: even if the next
+		# vehicle becomes closer, finish playback before selecting again.
+		# Stop/mute/reset and timeout still cancel through their own paths.
+		if AlertPolicy.moving_traffic(old):
+			_native_heartbeat_for(old)
+			_native_show_target(old)
+			return
 		var elapsed:=now-int(native_current["sent"])
 		# A small visibility gap is normal during movement; do not chop a
 		# phrase on a single missing frame. Cancel after sustained loss.

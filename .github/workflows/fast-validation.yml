@@ -29,6 +29,7 @@ jobs:
           godot --headless --path . --script tests/depth_check.gd
           godot --headless --path . --script tests/live_geometry_check.gd
           godot --headless --path . --script tests/surround_traffic_check.gd
+          godot --headless --path . --script tests/road_speech_sequence_check.gd
           godot --headless --path . --quit-after 30 2>&1 | tee /tmp/godot-runtime.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-runtime.log; then exit 1; fi
       - name: Check native speech

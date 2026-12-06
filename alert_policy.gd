@@ -40,10 +40,23 @@ static func hazard_score(d: Dictionary) -> float:
 		return float(d.get("time_to_near_s",999.0))
 	return float(d.get("distance_m",INF))
 
+# Road warnings are sequenced by measured distance among moving vehicles.
+# Relative radial motion is measured; crosswise motion is not inferred.
+static func moving_traffic(d: Dictionary) -> bool:
+	if not bool(d.get("road_mode",false)):
+		return false
+	var distance:=float(d.get("distance_m",INF))
+	if not is_finite(distance) or distance<=0.0:
+		return false
+	var name:=str(d.get("label",""))
+	if name in VEHICLES:
+		return (bool(d.get("approaching",false)) and distance<=18.0) or (bool(d.get("receding",false)) and distance<=4.5)
+	return name=="unidentified obstacle" and bool(d.get("approaching",false)) and distance<=12.0
+
 static func ordinary_target(candidates: Array) -> Dictionary:
 	var ordinary: Array=[]
 	for d in candidates:
-		if hazard_tier(d)==99:
+		if hazard_tier(d)==99 and not moving_traffic(d):
 			ordinary.append(d)
 	return nearest(ordinary)
 
@@ -72,10 +85,30 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 	return label_changed or changed_side or closer or motion_changed or now-int(last.get("at",-10000))>=interval
 
 static func choose(candidates: Array, history: Dictionary, attempts: Dictionary, now: int) -> Dictionary:
+	var moving: Array=[]
+	var unannounced: Array=[]
+	var immediate: Array=[]
+	for item in candidates:
+		var d: Dictionary=item
+		if moving_traffic(d) and due(d,history,attempts,now):
+			moving.append(d)
+			var last: Dictionary=history.get(str(d["key"]),{})
+			if last.is_empty() or not bool(last.get("moving_traffic",false)):
+				unannounced.append(d)
+		elif bool(d.get("road_mode",false)) and hazard_tier(d)==0 and due(d,history,attempts,now):
+			immediate.append(d)
+	# Keep an imminent non-traffic hazard first if no phrase is playing.
+	if not immediate.is_empty():
+		return nearest(immediate).duplicate()
+	# Finish the closest unheard moving vehicle before repeating one.
+	if not unannounced.is_empty():
+		return nearest(unannounced).duplicate()
+	if not moving.is_empty():
+		return nearest(moving).duplicate()
 	var hazards: Array=[]
 	for item in candidates:
 		var d: Dictionary=item
-		if hazard_tier(d)!=99 and due(d,history,attempts,now):
+		if not moving_traffic(d) and hazard_tier(d)!=99 and due(d,history,attempts,now):
 			hazards.append(d)
 	hazards.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
 		var ta:=hazard_tier(a)
@@ -96,7 +129,7 @@ static func opposite_sides(a: String,b: String) -> bool:
 	return (a=="left" and b=="right") or (a=="right" and b=="left")
 
 static func should_interrupt(next: Dictionary, old: Dictionary, _old_distance: float, elapsed: int, _history: Dictionary) -> bool:
-	if next.is_empty():
+	if next.is_empty() or moving_traffic(old):
 		return false
 	var next_tier:=hazard_tier(next)
 	var old_tier:=hazard_tier(old)
