@@ -37,7 +37,7 @@ static func capture(camera: Camera3D, player: CollisionObject3D, pixels: Vector2
 				vertical[index] = 1 if absf(normal.y) < .65 else 0
 	return {"ranges":ranges,"ids":ids,"vertical":vertical}
 
-static func associate(box: Array, grid: Dictionary, surface := false) -> Dictionary:
+static func associate(box: Array, grid: Dictionary, surface := false, min_samples:=2) -> Dictionary:
 	if box.size() != 4 or not grid.has("ranges") or not grid.has("ids"):
 		return {}
 	var ranges: PackedFloat32Array = grid["ranges"]
@@ -76,7 +76,7 @@ static func associate(box: Array, grid: Dictionary, surface := false) -> Diction
 	var best_id := 0
 	for id in groups:
 		var samples: Array = groups[id]
-		if samples.size() < 2 or samples.size() < total*(.18 if surface else .10):
+		if samples.size() < min_samples or samples.size() < total*(.18 if surface else .10):
 			continue
 		# Reject surfaces spread across the background, not a localized object.
 		var spill := int(outside.get(id,0))
@@ -88,7 +88,7 @@ static func associate(box: Array, grid: Dictionary, surface := false) -> Diction
 		for value in samples:
 			if absf(float(value)-median) <= maxf(.35,median*.20):
 				consistent.append(value)
-		if consistent.size() < 2 or consistent.size() < samples.size()*.65:
+		if consistent.size() < min_samples or consistent.size() < samples.size()*.65:
 			continue
 		var score := float(consistent.size()) / (1.0 + (.0 if surface else .05)*spill)
 		if score > best_score:
@@ -176,7 +176,9 @@ static func enrich(detections: Array, grid: Dictionary) -> Array:
 	for item in detections:
 		var d: Dictionary = item.duplicate(true)
 		var surface: bool = str(d.get("label","")) in ["wall","door","window","railing"]
-		var match_result := associate(d.get("box",[]),grid,surface)
+		# Tiny signal heads can span a single grid cell. A subsequent live
+		# fixture ray must confirm the same anonymous collider before speech.
+		var match_result := associate(d.get("box",[]),grid,surface,1 if bool(d.get("navigation_yolo",false)) else 2)
 		if match_result.is_empty() and not surface:
 			match_result=fallback_association(d.get("box",[]),regions)
 		var distance := float(match_result.get("distance_m",-1.0))
