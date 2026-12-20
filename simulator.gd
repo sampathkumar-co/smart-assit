@@ -24,6 +24,7 @@ var native_current: Dictionary = {}
 var native_heartbeat := 0
 var native_alert_caption := ""
 var native_cancel_id := -1
+var native_cancel_urgent:=false
 var native_quiet_until := 0
 var native_last_finished: Dictionary = {}
 var capture_depth: Dictionary = {}
@@ -773,6 +774,7 @@ func _native_clear_alerts() -> void:
 	native_attempts.clear()
 	native_current.clear()
 	native_cancel_id=-1
+	native_cancel_urgent=false
 	native_quiet_until=Time.get_ticks_msec()+600
 	native_last_finished.clear()
 	native_alert_caption = ""
@@ -818,7 +820,7 @@ func _native_live_update() -> void:
 		if now-int(native_tracks[id].get("seen",0))>15000 or now-int(native_tracks[id].get("last_live",0))>continuity_ms:
 			native_tracks.erase(id)
 	var grid := Depth.capture(camera,player,view.size,3)
-	var detections := Depth.current_candidates(grid,Depth.body_hits(player,true,road_mode),native_tracks,now,native_directions,road_mode)
+	var detections := Depth.current_candidates(grid,Depth.body_hits(player,true,road_mode,road_mode and GroundHazards.on_road(player)),native_tracks,now,native_directions,road_mode)
 	native_directions.clear()
 	for d in detections:
 		native_directions[d["key"]]=d["direction"]
@@ -861,6 +863,8 @@ func _native_show_target(target: Dictionary) -> void:
 	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
 	if bool(target.get("navigation_yolo",false)):
 		motion_text+=" · YOLO"
+	if AlertPolicy.critical_trajectory(target):
+		motion_text+=" · predicted proximity %.1f s"%AlertPolicy.predicted_time(target)
 	if not str(target.get("signal_state","")).is_empty():
 		motion_text+=" · "+str(target["signal_state"]).to_upper()
 	result.text=risk_text+"%s  ·  %s  ·  %.1f m%s" % [target["label"],target["direction"],float(target["distance_m"]),motion_text]
@@ -876,7 +880,8 @@ func _native_announce(detections: Array) -> void:
 		if ack is Dictionary and int(ack.get("id",-1))==native_cancel_id and not bool(ack.get("busy",false)):
 			native_cancel_id=-1
 			native_current.clear()
-			native_quiet_until=now+550
+			native_quiet_until=now+(120 if native_cancel_urgent else 550)
+			native_cancel_urgent=false
 		else:
 			return
 	if not native_current.is_empty():
@@ -908,6 +913,10 @@ func _native_announce(detections: Array) -> void:
 		# vehicle becomes closer, finish playback before selecting again.
 		# Stop/mute/reset and timeout still cancel through their own paths.
 		if AlertPolicy.moving_traffic(old):
+			var current_risk:=current if not current.is_empty() else old
+			if AlertPolicy.critical_trajectory(available) and AlertPolicy.should_interrupt(available,current_risk,float(old["distance_m"]),now-int(native_current["sent"]),native_history):
+				_native_cancel_speech(true)
+				return
 			_native_heartbeat_for(old)
 			_native_show_target(old)
 			return
@@ -923,7 +932,7 @@ func _native_announce(detections: Array) -> void:
 			native_current.erase("lost_at")
 			obsolete=AlertPolicy.opposite_sides(str(old.get("direction","")),str(current.get("direction",""))) or (bool(old.get("approaching",false)) and bool(current.get("receding",false)))
 		if obsolete or AlertPolicy.should_interrupt(available,old,float(current.get("distance_m",old["distance_m"])),elapsed,native_history):
-			_native_cancel_speech()
+			_native_cancel_speech(AlertPolicy.critical_trajectory(available))
 			return
 		_native_heartbeat_for(old if current.is_empty() else current)
 		_native_show_target(old if current.is_empty() else current)
@@ -931,7 +940,9 @@ func _native_announce(detections: Array) -> void:
 	# Choose again after the quiet interval, never speak a queued stale phrase.
 	_native_heartbeat_for({})
 	_native_show_target(available if not available.is_empty() else AlertPolicy.nearest(detections))
-	if now<native_quiet_until or available.is_empty():
+	if available.is_empty():
+		return
+	if now<native_quiet_until:
 		return
 	var key:=str(available["key"])
 	var lang: Dictionary=native_phrases.get(selected_language,{})
@@ -940,16 +951,17 @@ func _native_announce(detections: Array) -> void:
 		return
 	_native_heartbeat_for(available)
 	native_speech_id+=1
-	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase}):
+	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase,"urgent":AlertPolicy.critical_trajectory(available) or (bool(available.get("approaching",false)) and AlertPolicy.hazard_tier(available)==0)}):
 		native_attempts[key]=now
 		native_alert_caption=phrase
 		native_current={"id":native_speech_id,"sent":now,"detection":available.duplicate()}
 
-func _native_cancel_speech() -> void:
+func _native_cancel_speech(urgent:=false) -> void:
 	_native_heartbeat_for({})
 	native_speech_id+=1
-	if _native_write("speech.json",{"id":native_speech_id,"text":""}):
+	if _native_write("speech.json",{"id":native_speech_id,"text":"","urgent":urgent}):
 		native_cancel_id=native_speech_id
+		native_cancel_urgent=urgent
 	native_alert_caption=""
 
 func _stop_native() -> void:
