@@ -138,6 +138,10 @@ func _run() -> void:
 	var cars: Array=[]
 	for actor in campus.moving_actors:
 		if actor["kind"]=="car":
+			# Run the original collision/priority scenario with the signal
+			# controller disabled; its production behavior is tested in
+			# navigation_features_check.gd with both actual lights.
+			actor["signal_controlled"]=false
 			cars.append(actor)
 	var actual:=CharacterBody3D.new()
 	campus.add_child(actual)
