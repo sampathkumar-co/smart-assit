@@ -17,6 +17,23 @@ static func nearest(candidates: Array) -> Dictionary:
 	return best
 
 
+# Time until the observed surface would be one metre away if the current
+# radial closing rate continued. This is NOT a predicted collision.
+static func approach_time(d: Dictionary) -> float:
+	if not bool(d.get("approaching",false)) or bool(d.get("receding",false)):
+		return INF
+	var distance:=float(d.get("distance_m",INF))
+	if not is_finite(distance) or distance<=0.0:
+		return INF
+	if d.has("closing_mps"):
+		var speed:=float(d["closing_mps"])
+		if not is_finite(speed) or speed<=0.0:
+			return INF
+		return maxf(0.0,(distance-1.0)/speed)
+	# Compatibility for older recorded observations with a precomputed time.
+	var time:=float(d.get("time_to_near_s",INF))
+	return time if is_finite(time) and time>=0.0 and time<999.0 else INF
+
 # Risk comes from observed proximity and relative closing, not a guarantee of collision.
 # Lower tiers are more urgent; 99 means ordinary.
 static func hazard_tier(d: Dictionary) -> int:
@@ -28,7 +45,7 @@ static func hazard_tier(d: Dictionary) -> int:
 	if bool(d.get("ground_hazard",false)):
 		return 0 if ahead and distance<=1.4 else (1 if distance<=3.5 else 99)
 	var approaching:=bool(d.get("approaching",false))
-	var time:=float(d.get("time_to_near_s",999.0))
+	var time:=approach_time(d)
 	if (ahead and distance<=.8) or (approaching and time<=1.5):
 		return 0
 	if approaching and (time<=5.0 or distance<=8.0):
@@ -39,11 +56,11 @@ static func hazard_tier(d: Dictionary) -> int:
 
 static func hazard_score(d: Dictionary) -> float:
 	if bool(d.get("approaching",false)):
-		return float(d.get("time_to_near_s",999.0))
+		return approach_time(d)
 	return float(d.get("distance_m",INF))
 
-# Road warnings are sequenced by measured distance among moving vehicles.
-# Relative radial motion is measured; crosswise motion is not inferred.
+# Road warnings use measured relative closing speed and range.
+# Crosswise motion is not inferred.
 static func moving_traffic(d: Dictionary) -> bool:
 	if not bool(d.get("road_mode",false)) or not bool(d.get("on_road",true)) or bool(d.get("ground_hazard",false)):
 		return false
@@ -54,6 +71,27 @@ static func moving_traffic(d: Dictionary) -> bool:
 	if name in VEHICLES:
 		return (bool(d.get("approaching",false)) and distance<=18.0) or (bool(d.get("receding",false)) and distance<=4.5)
 	return name=="unidentified obstacle" and bool(d.get("approaching",false)) and distance<=12.0
+
+static func traffic_priority(candidates: Array) -> Dictionary:
+	var best: Dictionary={}
+	for item in candidates:
+		var d: Dictionary=item
+		if best.is_empty():
+			best=d
+			continue
+		var t:=approach_time(d)
+		var best_t:=approach_time(best)
+		# Finite closing times outrank receding/unknown motion. When times
+		# tie (including two receding returns), the closer surface wins.
+		var equal_time: bool=t==best_t or (is_finite(t) and is_finite(best_t) and absf(t-best_t)<.001)
+		if t<best_t and not equal_time:
+			best=d
+		elif equal_time:
+			var distance:=float(d["distance_m"])
+			var best_distance:=float(best["distance_m"])
+			if distance<best_distance or (distance==best_distance and str(d["key"])<str(best["key"])):
+				best=d
+	return best
 
 static func ordinary_target(candidates: Array) -> Dictionary:
 	var ordinary: Array=[]
@@ -95,25 +133,21 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 				eligible.append(d)
 		return nearest(eligible).duplicate()
 	var moving: Array=[]
-	var unannounced: Array=[]
 	var immediate: Array=[]
 	for item in candidates:
 		var d: Dictionary=item
 		if moving_traffic(d) and due(d,history,attempts,now):
 			moving.append(d)
-			var last: Dictionary=history.get(str(d["key"]),{})
-			if last.is_empty() or not bool(last.get("moving_traffic",false)):
-				unannounced.append(d)
 		elif bool(d.get("road_mode",false)) and hazard_tier(d)==0 and due(d,history,attempts,now):
 			immediate.append(d)
 	# Keep an imminent non-traffic hazard first if no phrase is playing.
 	if not immediate.is_empty():
 		return nearest(immediate).duplicate()
-	# Finish the closest unheard moving vehicle before repeating one.
-	if not unannounced.is_empty():
-		return nearest(unannounced).duplicate()
+	# Rank every eligible moving vehicle by time to proximity, not just
+	# by range or whether a warning has previously completed. The due()
+	# cooldown still prevents unnecessary repeats.
 	if not moving.is_empty():
-		return nearest(moving).duplicate()
+		return traffic_priority(moving).duplicate()
 	var hazards: Array=[]
 	for item in candidates:
 		var d: Dictionary=item
