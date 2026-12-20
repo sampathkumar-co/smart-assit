@@ -144,13 +144,13 @@ func _run() -> void:
 			return
 		if not check(Traffic.forecast_road_actors([actor],full_player,true).is_empty(),"Stopped vehicle reported as approaching"):
 			return
-		for i in range(50):
+		for i in range(50 if direction==0 else 370):
 			full_road._physics_process(.05)
 		if not check(full_road.signal_units[direction]["state"]=="green" and body.position.distance_to(stopped)>.1 and float(actor["actual_speed"])>0.5,"Car did not resume after green"):
 			return
 		print("Direction ",direction,": red stop line ",stop_z,", hold and green restart passed")
 	# No conflicting green/amber release across opposing approaches.
-	for phase_step in range(160):
+	for phase_step in range(320):
 		var clock:=float(phase_step)*.1
 		if not check(Traffic.signal_state(clock,0)=="red" or Traffic.signal_state(clock,8)=="red","Both approaches released simultaneously"):
 			return
@@ -176,6 +176,41 @@ func _run() -> void:
 	if not check(north["body"].position.z<before-.5,"Vehicle already in the crossing failed to clear on red"):
 		return
 	print("Amber stop, all-red transition and crossing clearance passed")
+	# Dedicated pedestrian phase: stop both production cars safely at
+	# their bars; verify approach guidance on both sides of the zebra.
+	var south: Dictionary=cars[1]
+	north["phase"]=(8.0-Traffic.NORTH_STOP_Z)/40.0
+	south["phase"]=(Traffic.SOUTH_STOP_Z+30.0)/38.0
+	for actor in cars:
+		actor["traffic_clock"]=16.0
+		actor["actual_speed"]=0.0
+		full_road._place_actor(actor,0)
+	for curb_x in [-5.1,5.1]:
+		full_player.position=Vector3(curb_x,.015,-4)
+		var wait:=Traffic.crossing_guidance(cars,full_player,8.0,1.35)
+		var clearance_wait:=Traffic.crossing_guidance(cars,full_player,15.5,1.35)
+		var go:=Traffic.crossing_guidance(cars,full_player,16.2,1.35)
+		var late:=Traffic.crossing_guidance(cars,full_player,30.0,1.35)
+		if not check(wait.get("signal_state")=="wait" and clearance_wait.get("signal_state")=="wait" and go.get("signal_state")=="cross" and late.get("signal_state")=="wait","Incorrect crossing phase: "+str([wait,clearance_wait,go,late])):
+			return
+		for lang in ["en","te","hi"]:
+			if not check(not Policy.phrase_for(go,lang,{}).is_empty() and not Policy.phrase_for(wait,lang,{}).is_empty(),"Missing pedestrian voice phrase"):
+				return
+		var prior:=wait.duplicate()
+		prior["at"]=1000
+		if not check(Policy.choose([wait,go],{str(wait["key"]):prior},{},3000).get("signal_state")=="cross","New crossing phase did not replace previous wait"):
+			return
+	# An actual car clearing the previous phase blocks a crossing cue.
+	north["phase"]=.30
+	north["actual_speed"]=north["speed"]
+	north["traffic_clock"]=16.2
+	full_road._place_actor(north,0)
+	if not check(Traffic.crossing_guidance(cars,full_player,16.2,1.35).get("signal_state")=="wait","Crossing cue allowed while vehicle occupies zebra"):
+		return
+	full_player.position.z=-8.0
+	if not check(Traffic.crossing_guidance(cars,full_player,16.2,1.35).is_empty(),"Crossing cue allowed away from marked crossing"):
+		return
+	print("Pedestrian phase: both curbs, wait/cross, blocked crossing and late phase passed")
 	print("Zebra crossing, red/green/yellow cycle, step, stairs, occlusion, language, full road and priority checks passed")
 	quit(0)
 
