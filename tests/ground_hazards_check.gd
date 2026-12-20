@@ -33,6 +33,21 @@ func _run() -> void:
 		for d in hits:
 			if d["label"]==labels[i]:
 				detected=float(d["depth_m"])>.14 and float(d["distance_m"])<=4.25
+				var generic:=Ground.scan(player,{},true)
+				var has_named_without_model:=false
+				for item in generic:
+					if item["label"]==labels[i]:
+						has_named_without_model=true
+				if not check(not has_named_without_model,"Model-only mode leaked ground fixture class"):
+					return
+				var recognized: Dictionary={int(d["collider_id"]):{"label":labels[i],"score":.8}}
+				var confirmed:=Ground.scan(player,recognized,true)
+				var found_model:=false
+				for item in confirmed:
+					if item["label"]==labels[i] and bool(item.get("navigation_yolo",false)):
+						found_model=true
+				if not check(found_model,"Model-confirmed ground class was not returned"):
+					return
 				for lang in ["en","te","hi"]:
 					if not check(not Policy.phrase_for(d,lang,{}).is_empty(),"Missing ground warning for "+lang):
 						return
