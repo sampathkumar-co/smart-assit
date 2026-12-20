@@ -44,6 +44,8 @@ static func hazard_tier(d: Dictionary) -> int:
 	var ahead:=str(d.get("direction",""))=="ahead"
 	if bool(d.get("ground_hazard",false)):
 		return 0 if ahead and distance<=1.4 else (1 if distance<=3.5 else 99)
+	if bool(d.get("nav_info",false)):
+		return 99
 	var approaching:=bool(d.get("approaching",false))
 	var time:=approach_time(d)
 	if (ahead and distance<=.8) or (approaching and time<=1.5):
@@ -108,6 +110,8 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 		return false
 	if last.is_empty():
 		return true
+	if bool(d.get("nav_info",false)):
+		return str(d.get("signal_state",""))!=str(last.get("signal_state","")) or now-int(last.get("at",-10000))>=15000
 	var tier:=hazard_tier(d)
 	var label_changed:=str(last.get("label",""))!=str(d.get("label",""))
 	var changed_side:=str(last.get("direction",""))!=str(d.get("direction",""))
@@ -170,6 +174,14 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 		return hazard_score(a)<hazard_score(b))
 	if not hazards.is_empty():
 		return hazards[0].duplicate()
+	# Contextual crossing/signal messages are informational and only run
+	# after currently eligible movement warnings and hazards.
+	var information: Array=[]
+	for d in candidates:
+		if bool(d.get("nav_info",false)) and due(d,history,attempts,now):
+			information.append(d)
+	if not information.is_empty():
+		return nearest(information).duplicate()
 	# Already-warned hazards must not starve the nearest ordinary object.
 	# Never fall through to a second ordinary object on cooldown.
 	var closest:=ordinary_target(candidates)
@@ -249,7 +261,28 @@ static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> S
 			var range_text: String=", very close." if distance<=.8 else (", about "+digits+" meters." if distance>=3.0 else ", "+digits+" meters.")
 			return lead+spoken+where+moving+range_text
 
+static func navigation_phrase(d: Dictionary, lang: String) -> String:
+	var name:=str(d.get("label",""))
+	var side:=str(d.get("direction","ahead"))
+	var meters: String="%.1f"%float(d.get("distance_m",0))
+	var names: Dictionary={"zebra crossing":["Zebra crossing","జీబ్రా క్రాసింగ్","ज़ेब्रा क्रॉसिंग"],"traffic signal":["Traffic signal","ట్రాఫిక్ సిగ్నల్","ट्रैफिक सिग्नल"],"staircase":["Staircase","మెట్లు","सीढ़ियाँ"],"step":["Step","ఒక మెట్టు","एक सीढ़ी"]}
+	var words: Array=names.get(name,[])
+	if words.is_empty():
+		return ""
+	var states: Dictionary={"red":["red","ఎరుపు","लाल"],"yellow":["yellow","పసుపు","पीली"],"green":["green","ఆకుపచ్చ","हरी"]}
+	var color: Array=states.get(str(d.get("signal_state","")),["","",""])
+	var caution:=bool(d.get("ground_hazard",false))
+	match lang:
+		"te":
+			return ("జాగ్రత్త! " if caution else "")+str(words[1])+(" ముందు" if side=="ahead" else (" ఎడమవైపు" if side=="left" else " కుడివైపు"))+(", "+str(color[1]) if not str(color[1]).is_empty() else "")+", "+meters+" మీటర్లు."
+		"hi":
+			return ("सावधान! " if caution else "")+str(words[2])+(" आगे" if side=="ahead" else (" बाईं ओर" if side=="left" else " दाईं ओर"))+(", "+str(color[2]) if not str(color[2]).is_empty() else "")+", "+meters+" मीटर।"
+		_:
+			return ("Caution. " if caution else "")+str(words[0])+(" ahead" if side=="ahead" else " on your "+side)+(", "+str(color[0]) if not str(color[0]).is_empty() else "")+", "+meters+" meters."
+
 static func phrase_for(d: Dictionary, lang: String, templates: Dictionary) -> String:
+	if bool(d.get("nav_feature",false)):
+		return navigation_phrase(d,lang)
 	if bool(d.get("road_mode",false)):
 		return road_phrase(d,lang,templates)
 	var name := str(d.get("label",""))
