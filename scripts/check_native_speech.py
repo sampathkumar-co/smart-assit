@@ -97,3 +97,21 @@ with patch("native_speech.sys.platform","darwin"), patch("native_speech.subproce
     assert calls[1][0]=="/usr/bin/say" and calls[2][0]=="/usr/bin/afplay"
 assert 0<EMERGENCY_GAP_SECONDS<GAP_SECONDS
 print("Local emergency tone pre-synthesis ordering and emergency gap checked")
+
+
+# A prepared Telugu directional clip goes straight to playback, with no
+# network synthesis or extra tone delay in front of the spoken instruction.
+from native_speech import ROAD_WARNINGS,cached_road_request
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    path=folder/"road-te-behind.mp3"
+    path.write_bytes(b"test-cache")
+    req={"language":"te","cache_direction":"behind","text":ROAD_WARNINGS["te"]["behind"],"urgent":True}
+    cached=cached_road_request(folder,req)
+    assert cached["cached_audio"]==str(path)
+    with patch("native_speech.subprocess.run") as play:
+        play_request(cached,{})
+        assert play.call_count==1
+        assert play.call_args[0][0]==["/usr/bin/afplay","-r","1.15",str(path)]
+    assert "cached_audio" not in cached_road_request(folder,{**req,"text":"wrong"})
+print("Prepared Telugu road warning bypasses synthesis and preserves audio ownership")
