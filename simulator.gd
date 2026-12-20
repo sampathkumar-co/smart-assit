@@ -6,6 +6,7 @@ const AlertPolicy = preload("res://alert_policy.gd")
 const Surround = preload("res://surround_vision.gd")
 const Traffic = preload("res://traffic_motion.gd")
 const GroundHazards = preload("res://ground_hazards.gd")
+const NavigationFeatures = preload("res://navigation_features.gd")
 var side_views: Dictionary = {}
 var side_preview: Dictionary = {}
 var scan_cursor := 0
@@ -812,6 +813,13 @@ func _native_live_update() -> void:
 		if native_tracks.has(id):
 			native_tracks[id]["last_live"]=now
 	detections=Traffic.update(detections,traffic_memory,now,player.velocity.length(),road_mode)
+	var navigation:=NavigationFeatures.scan(player,road_mode)
+	# Prefer a confirmed fixture warning to a duplicate generic range alert.
+	for feature in navigation:
+		for i in range(detections.size()-1,-1,-1):
+			if int(detections[i].get("collider_id",0))==int(feature["collider_id"]):
+				detections.remove_at(i)
+	detections.append_array(navigation)
 	if road_mode:
 		detections.append_array(GroundHazards.scan(player))
 		var using_road:=GroundHazards.on_road(player)
@@ -833,6 +841,8 @@ func _native_show_target(target: Dictionary) -> void:
 		return
 	var motion_text: String=" · getting closer" if bool(target.get("approaching",false)) else (" · moving away" if bool(target.get("receding",false)) else "")
 	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
+	if not str(target.get("signal_state","")).is_empty():
+		motion_text+=" · "+str(target["signal_state"]).to_upper()
 	result.text=risk_text+"%s  ·  %s  ·  %.1f m%s" % [target["label"],target["direction"],float(target["distance_m"]),motion_text]
 
 func _native_announce(detections: Array) -> void:
