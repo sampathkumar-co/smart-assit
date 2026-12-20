@@ -104,6 +104,12 @@ func _run() -> void:
 	var active_early:=request()
 	var emergency: Dictionary={"key":"rear","label":"car","direction":"behind","distance_m":9.0,"closing_mps":6.0,"approaching":true,"road_mode":true,"on_road":true,"predicted_contact_s":1.2}
 	sim.call("_native_write","speech-state.json",{"id":active_early["id"],"busy":true,"result":"playing"})
+	var non_imminent:=emergency.duplicate()
+	non_imminent["predicted_contact_s"]=3.0
+	sim.call("_native_announce",[early,non_imminent])
+	if request().get("id")!=active_early["id"]:
+		fail("Non-imminent approaching car interrupted an active vehicle sentence")
+		return
 	sim.call("_native_announce",[early,emergency])
 	var stop_ack:=request()
 	if stop_ack.get("text","not-empty")!="" or not bool(stop_ack.get("urgent",false)):
@@ -192,6 +198,30 @@ func _run() -> void:
 			fail("Actual collision did not follow an advance alert: predicted="+str(predicted)+" contact="+str(contact))
 			return
 		print("Production car ",index," alert requested ",contact," simulated seconds before physical contact, forecast ",predicted["predicted_contact_s"])
+	# Both actual cars approach a stationary user between the lanes.
+	# Red is farther but faster (5.5 vs 4.6 m/s), and reaches proximity
+	# sooner. Neither car's immediate path intersects the player.
+	cars[0]["phase"]=.15
+	cars[1]["phase"]=9.0/38.0
+	campus._place_actor(cars[0],0)
+	campus._place_actor(cars[1],0)
+	actual.position=Vector3(-.525,.015,-10)
+	actual.rotation=Vector3.ZERO
+	actual.velocity=Vector3.ZERO
+	await physics_frame
+	var approaches:=Traffic.forecast_road_actors(campus.moving_actors,actual,true)
+	if approaches.size()!=2:
+		fail("Expected two production cars approaching: "+str(approaches))
+		return
+	var fast: Dictionary=approaches[0]
+	var slow: Dictionary=approaches[1]
+	if float(fast["distance_m"])<=float(slow["distance_m"]) or float(fast["closing_mps"])<=float(slow["closing_mps"]) or Policy.approach_time(fast)>=Policy.approach_time(slow):
+		fail("Test did not establish farther but faster approaching car: "+str(approaches))
+		return
+	if Policy.choose(approaches,{},{},Time.get_ticks_msec()).get("key")!=fast["key"]:
+		fail("Speed and range priority selected the wrong production car")
+		return
+	print("Two production cars: farther faster car selected, approach %.2f vs %.2f seconds"%[Policy.approach_time(fast),Policy.approach_time(slow)])
 	# A stationary pedestrian safely on the footpath should not get a car forecast.
 	actual.position=Vector3(-5.5,.015,-6)
 	actual.velocity=Vector3.ZERO
