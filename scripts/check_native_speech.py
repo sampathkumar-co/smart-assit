@@ -82,22 +82,16 @@ finally:
     os.close(fd2)
 print("Cross-session audio exclusion passed")
 
-# A local audible cue precedes synthesis; test actual WAV shape and call order.
-from native_speech import write_emergency_tone,play_request,EMERGENCY_GAP_SECONDS
-import wave
-with TemporaryDirectory() as tmp:
-    path=Path(tmp)/"cue.wav"
-    write_emergency_tone(path)
-    with wave.open(str(path)) as wav:
-        assert wav.getframerate()==22050 and wav.getnframes()==4410
+# Urgent uncached speech must synthesize once, then play speech once.
+from native_speech import play_request,EMERGENCY_GAP_SECONDS
 with patch("native_speech.sys.platform","darwin"), patch("native_speech.subprocess.run") as play:
     play_request({"language":"en","text":"Caution","urgent":True},{"en":"EnglishVoice"})
     calls=[args[0][0] for args in play.call_args_list]
-    assert calls[0][0]=="/usr/bin/afplay" and calls[0][1].endswith("urgent.wav")
-    assert calls[1][0]=="/usr/bin/say" and calls[2][0]=="/usr/bin/afplay"
+    assert len(calls)==2
+    assert calls[0][0]=="/usr/bin/say" and calls[1][0]=="/usr/bin/afplay"
+    assert calls[1][1].endswith("speech.aiff")
 assert 0<EMERGENCY_GAP_SECONDS<GAP_SECONDS
-print("Local emergency tone pre-synthesis ordering and emergency gap checked")
-
+print("Urgent uncached speech: no beep, exactly one speech playback")
 
 # A prepared Telugu directional clip goes straight to playback, with no
 # network synthesis or extra tone delay in front of the spoken instruction.
