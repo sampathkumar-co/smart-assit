@@ -114,7 +114,7 @@ def infer(session, path, labels=LABELS, threshold=.30, roi=None):
         result=[d for d in result if iou(d["box"],roi)>.20]
     return result
 
-def main(folder):
+def main(folder, language="en"):
     folder.mkdir(parents=True,exist_ok=True)
     state_path=folder/"state.json"
     state={"ready":False,"busy":False,"error":False,"seq":-1,"frames":0,"detections":[],"status":"Loading native YOLO model","latencyMs":0,"voiceEnabled":True,"voiceAvailable":True,"voiceStatus":"On"}
@@ -122,6 +122,9 @@ def main(folder):
         state.update(changes)
         write_json(state_path,state)
     publish()
+    stop_event=threading.Event()
+    speech_thread=threading.Thread(target=supervise,args=(folder,stop_event,language),daemon=True)
+    speech_thread.start()
     try:
         import onnxruntime as ort
         options=ort.SessionOptions()
@@ -130,6 +133,8 @@ def main(folder):
         session=ort.InferenceSession(str(ROOT/"build"/"yolov8n.onnx"),sess_options=options,providers=["CPUExecutionProvider"])
     except Exception as exc:
         publish(error=True,status="Native AI setup required: "+str(exc))
+        stop_event.set()
+        speech_thread.join(timeout=4)
         return 1
     campus=None
     campus_labels=[]
@@ -161,9 +166,6 @@ def main(folder):
             print("Campus model not enabled:",exc,flush=True)
     def model_status():
         return "COCO + trained 29-class YOLO navigation" if navigation_model else ("COCO + legacy campus · fixture navigation fallback" if campus else "COCO baseline · fixture navigation fallback")
-    stop_event=threading.Event()
-    speech_thread=threading.Thread(target=supervise,args=(folder,stop_event),daemon=True)
-    speech_thread.start()
     publish(ready=True,status="Native AI ready · "+model_status(),campus_model=campus is not None,navigation_model=navigation_model)
     last=-1
     try:
@@ -209,4 +211,5 @@ def main(folder):
     return 0
 
 if __name__=="__main__":
-    raise SystemExit(main(Path(sys.argv[1])))
+    raise SystemExit(main(Path(sys.argv[1]),sys.argv[2] if len(sys.argv)>2 else "en"))
+
