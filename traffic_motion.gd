@@ -152,7 +152,10 @@ static func route_position(actor: Dictionary, future: float) -> Vector3:
 	var phase:=fposmod(float(actor["phase"])+future*float(actor["speed"])/maxf(length,.01),2.0)
 	return start.lerp(finish,phase if phase<=1.0 else 2.0-phase)
 
-static func forecast_road_actors(actors: Array, player: CharacterBody3D) -> Array:
+static func car_surface_range(relative: Vector3, axis: Vector3, cross: Vector3) -> float:
+	return maxf(.05,Vector2(maxf(0,absf(relative.dot(axis))-2.0),maxf(0,absf(relative.dot(cross))-.93)).length())
+
+static func forecast_road_actors(actors: Array, player: CharacterBody3D, include_approaches:=false) -> Array:
 	var risks: Array=[]
 	var origin:=player.global_position
 	var velocity:=player.velocity
@@ -173,7 +176,13 @@ static func forecast_road_actors(actors: Array, player: CharacterBody3D) -> Arra
 			if absf(offset.dot(axis))<=2.52 and absf(offset.dot(cross))<=1.45:
 				contact=t
 				break
-		if not is_finite(contact):
+		var range_m:=car_surface_range(relative,axis,cross)
+		var next_relative:=route_position(actor,.20)-(origin+velocity*.20)
+		var closing:=(range_m-car_surface_range(next_relative,axis,cross))/.20
+		# A car in the adjacent lane may be approaching quickly without
+		# intersecting the predicted path. Rank it by range / closing speed.
+		var time_to_near:=maxf(0,(range_m-1.0)/maxf(closing,.01))
+		if not is_finite(contact) and not (include_approaches and closing>=.6 and range_m<=30.0 and (time_to_near<=6.0 or range_m<=8.0)):
 			continue
 		# A car already inside the envelope can still be a fresh immediate
 		# danger; don't warn a car moving away from an existing overlap.
@@ -184,6 +193,5 @@ static func forecast_road_actors(actors: Array, player: CharacterBody3D) -> Arra
 		var local:=player.global_basis.inverse()*relative
 		var side: String="ahead" if local.z<=-absf(local.x) else ("behind" if local.z>=absf(local.x) else ("left" if local.x<0 else "right"))
 		var id:=car.get_rid().get_id()
-		var range_m:=maxf(.05,Vector2(maxf(0,absf(relative.dot(axis))-2.0),maxf(0,absf(relative.dot(cross))-.93)).length())
-		risks.append({"key":str(id),"collider_id":id,"label":"car","direction":side,"distance_m":range_m,"closing_mps":float(actor["speed"]),"approaching":true,"road_mode":true,"on_road":true,"predicted_contact_s":contact,"simulation_forecast":true})
+		risks.append({"key":str(id),"collider_id":id,"label":"car","direction":side,"distance_m":range_m,"closing_mps":maxf(0,closing),"vehicle_speed_mps":float(actor["speed"]),"approaching":true,"road_mode":true,"on_road":true,"predicted_contact_s":contact,"simulation_forecast":is_finite(contact),"simulation_vehicle":true})
 	return risks
