@@ -255,7 +255,7 @@ static func body_hits(player: CollisionObject3D, wide := false, road := false) -
 	query.exclude=excluded
 	var space := world.direct_space_state
 	var steps:=48 if wide else 35
-	var reach:=18.0 if road else 5.5
+	var reach:=30.0 if road else 5.5
 	for height in [.13,.30,.55,.85,1.25,1.60]:
 		for i in range(-steps,steps+1):
 			var angle := float(i)*PI/72.0
@@ -309,7 +309,7 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=15000 and now-int(track.get("last_live",track.get("seen",-10000)))<=(1000 if road else 400)
 		var side_limit := 3.5 if closest["direction"]!="ahead" else 4.6
 		if road:
-			if distance>18.0:
+			if distance>30.0:
 				continue
 		else:
 			if not named and distance>side_limit:
