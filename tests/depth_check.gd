@@ -195,24 +195,52 @@ func _initialize() -> void:
 		push_error("Minor nearest change interrupted speech")
 		quit(1)
 		return
-	var moving_near: Dictionary={"key":"car_near","label":"car","direction":"left","distance_m":3.5,"approaching":true,"time_to_near_s":2.4,"road_mode":true}
-	var moving_far: Dictionary={"key":"truck_far","label":"truck","direction":"right","distance_m":8.0,"approaching":true,"time_to_near_s":.8,"road_mode":true}
+	var moving_near: Dictionary={"key":"car_near","label":"car","direction":"left","distance_m":3.5,"approaching":true,"closing_mps":2.0,"road_mode":true}
+	var moving_far: Dictionary={"key":"truck_far","label":"truck","direction":"right","distance_m":8.0,"approaching":true,"closing_mps":9.0,"road_mode":true}
 	var choice:=Policy.choose([moving_far,moving_near,nearest_chair],{}, {},5000)
-	if choice.get("key")!="car_near":
-		push_error("Closest moving vehicle lost to farther faster vehicle")
+	if choice.get("key")!="truck_far":
+		push_error("Faster farther vehicle did not receive earlier warning")
 		quit(1)
 		return
 	if Policy.should_interrupt(moving_far,moving_near,3.5,1500,{}):
 		push_error("Moving vehicle sentence was interrupted")
 		quit(1)
 		return
-	var completed: Dictionary=moving_near.duplicate()
+	var completed: Dictionary=moving_far.duplicate()
 	completed["at"]=5000
 	completed["moving_traffic"]=true
 	completed["hazard_tier"]=Policy.hazard_tier(completed)
-	if Policy.choose([moving_near,moving_far,nearest_chair],{"car_near":completed},{},5600).get("key")!="truck_far":
+	if Policy.choose([moving_near,moving_far,nearest_chair],{"truck_far":completed},{},5600).get("key")!="car_near":
 		push_error("Next moving vehicle not selected after completion")
 		quit(1)
 		return
-	print("Hazard priority, closest moving vehicle ordering, no mid-vehicle interruption and clear road phrases passed")
+	# Equal closing speed: nearer first. Equal distance: faster first.
+	var equal_speed: Dictionary=moving_far.duplicate()
+	equal_speed["closing_mps"]=2.0
+	if Policy.choose([equal_speed,moving_near],{},{},5000).get("key")!="car_near":
+		push_error("Equal speed did not prioritize nearer vehicle")
+		quit(1)
+		return
+	var equal_distance: Dictionary=moving_far.duplicate()
+	equal_distance["distance_m"]=3.5
+	if Policy.choose([moving_near,equal_distance],{},{},5000).get("key")!="truck_far":
+		push_error("Equal distance did not prioritize faster vehicle")
+		quit(1)
+		return
+	var receding: Dictionary=moving_near.duplicate()
+	receding["approaching"]=false
+	receding["receding"]=true
+	if Policy.choose([receding,moving_far],{},{},5000).get("key")!="truck_far":
+		push_error("Receding vehicle outranked approaching vehicle")
+		quit(1)
+		return
+	var footpath_car: Dictionary=moving_far.duplicate()
+	var footpath_near: Dictionary=moving_near.duplicate()
+	footpath_car["on_road"]=false
+	footpath_near["on_road"]=false
+	if Policy.choose([footpath_car,footpath_near],{},{},5000).get("key")!="car_near":
+		push_error("Footpath nearest priority changed")
+		quit(1)
+		return
+	print("Hazard priority, speed/range approach-time ordering, cooldown and serialized road phrases passed")
 	quit(0)
