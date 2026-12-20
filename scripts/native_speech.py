@@ -101,24 +101,10 @@ def command_for(req, voices):
     return [sys.executable,str(Path(__file__).resolve()),"--play",
             json.dumps(req,ensure_ascii=False),json.dumps(voices)]
 
-def write_emergency_tone(path):
-    # Locally generated short audible warning; does not require network TTS.
-    import math, struct, wave
-    sr=22050
-    frames=[]
-    for i in range(round(.20*sr)):
-        t=i/sr
-        envelope=min(1.,t/.015,max(0.,(.20-t)/.02))
-        freq=880 if t<.10 else 660
-        frames.append(struct.pack("<h",int(13000*envelope*math.sin(2*math.pi*freq*t))))
-    with wave.open(str(path),"wb") as wav:
-        wav.setparams((1,2,sr,0,"NONE","not compressed"))
-        wav.writeframes(b"".join(frames))
-
 ROAD_WARNINGS={
-    "en":{"ahead":"Caution! Car ahead.","behind":"Caution! Car behind.","left":"Caution! Car left.","right":"Caution! Car right."},
-    "te":{"ahead":"జాగ్రత్త! ముందు కారు.","behind":"జాగ్రత్త! వెనుక కారు.","left":"జాగ్రత్త! ఎడమవైపు కారు.","right":"జాగ్రత్త! కుడివైపు కారు."},
-    "hi":{"ahead":"सावधान! आगे कार।","behind":"सावधान! पीछे कार।","left":"सावधान! बाईं ओर कार।","right":"सावधान! दाईं ओर कार।"},
+    "en":{"ahead":"Caution! Car approaching ahead.","behind":"Caution! Car approaching from behind.","left":"Caution! Car approaching from the left.","right":"Caution! Car approaching from the right."},
+    "te":{"ahead":"జాగ్రత్త! ముందు కారు వస్తోంది.","behind":"జాగ్రత్త! వెనుక కారు వస్తోంది.","left":"జాగ్రత్త! ఎడమవైపు కారు వస్తోంది.","right":"జాగ్రత్త! కుడివైపు కారు వస్తోంది."},
+    "hi":{"ahead":"सावधान! आगे कार आ रही है।","behind":"सावधान! पीछे कार आ रही है।","left":"सावधान! बाईं ओर कार आ रही है।","right":"सावधान! दाईं ओर कार आ रही है।"},
 }
 
 def warm_road_cache(folder, voices, code, stop_event):
@@ -131,7 +117,9 @@ def warm_road_cache(folder, voices, code, stop_event):
         native=sys.platform=="darwin" and (code in voices or code=="en")
         suffix=".aiff" if native else ".mp3"
         output=folder/f"road-{code}-{direction}{suffix}"
-        temporary=folder/f"road-{code}-{direction}.tmp{suffix}"
+        if output.is_file() and output.stat().st_size>0:
+            continue
+        temporary=folder/f"road-{code}-{direction}.{os.getpid()}-{time.time_ns()}.tmp{suffix}"
         try:
             if native:
                 subprocess.run(render_command({"language":code,"text":text},voices,temporary),check=True,timeout=9)
@@ -166,15 +154,6 @@ def play_request(req, voices):
                 playback+=["-r","1.15"]
             subprocess.run(playback+[req["cached_audio"]],check=True,timeout=5,pass_fds=inherited)
             return 0
-        if req.get("urgent"):
-            # The same locked process plays the cue before synthesis; it
-            # cannot overlap another utterance, even with online TTS latency.
-            tone=Path(folder)/"urgent.wav"
-            write_emergency_tone(tone)
-            try:
-                subprocess.run(["/usr/bin/afplay",str(tone)],check=True,timeout=2,pass_fds=inherited)
-            except (OSError,subprocess.SubprocessError):
-                pass
         audio=Path(folder)/"speech.aiff"
         if sys.platform=="darwin" and (code in voices or code=="en"):
             subprocess.run(render_command(req,voices,audio),check=True,timeout=9)
@@ -191,8 +170,14 @@ def play_request(req, voices):
 def supervise(folder, stop_event, language=None):
     import threading
     voices=installed_voices()
+    cache_dir=folder
     if language in ROAD_WARNINGS:
-        threading.Thread(target=warm_road_cache,args=(folder,voices,language,stop_event),daemon=True).start()
+        try:
+            cache_dir=folder.parent/"road-voice-cache-v2"
+            cache_dir.mkdir(parents=True,exist_ok=True)
+        except OSError:
+            cache_dir=folder
+        threading.Thread(target=warm_road_cache,args=(cache_dir,voices,language,stop_event),daemon=True).start()
     state=folder/"speech-state.json"
     child=None
     active_id=-1
@@ -255,7 +240,7 @@ def supervise(folder, stop_event, language=None):
                     # Inherit the lock into direct playback so a crashed supervisor
                     # cannot immediately permit another session to start audio.
                     try:
-                        child=subprocess.Popen(command_for(cached_road_request(folder,pending),voices),start_new_session=True,
+                        child=subprocess.Popen(command_for(cached_road_request(cache_dir,pending),voices),start_new_session=True,
                                                pass_fds=(fd,),env={**os.environ,"SMART_ASSIT_AUDIO_FD":str(fd)},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                         child_started=time.monotonic()
                         publish(state,{"id":active_id,"busy":True,"result":"playing"})
