@@ -91,6 +91,30 @@ func _run() -> void:
 	if request().get("key")!="early":
 		fail("Earlier warning was not submitted after cancellation")
 		return
-	print("Actual simulator scheduler: early approach warning, serialized cancellation, committed vehicle phrases and quiet interval passed")
+	# Only a predicted contact can replace an already playing moving
+	# vehicle sentence; the emergency cue must wait for a stopped ack.
+	var active_early:=request()
+	var emergency: Dictionary={"key":"rear","label":"car","direction":"behind","distance_m":9.0,"closing_mps":6.0,"approaching":true,"road_mode":true,"on_road":true,"predicted_contact_s":1.2}
+	sim.call("_native_write","speech-state.json",{"id":active_early["id"],"busy":true,"result":"playing"})
+	sim.call("_native_announce",[early,emergency])
+	var stop_ack:=request()
+	if stop_ack.get("text","not-empty")!="" or not bool(stop_ack.get("urgent",false)):
+		fail("Prediction did not request emergency cancellation")
+		return
+	sim.call("_native_announce",[early,emergency])
+	if request().get("id")!=stop_ack.get("id"):
+		fail("Emergency alert overlapped unacknowledged speech")
+		return
+	sim.call("_native_write","speech-state.json",{"id":stop_ack["id"],"busy":false,"result":"cancelled"})
+	sim.call("_native_announce",[early,emergency])
+	if request().get("id")!=stop_ack.get("id"):
+		fail("Emergency skipped quiet interval")
+		return
+	await create_timer(.18).timeout
+	sim.call("_native_announce",[early,emergency])
+	if request().get("key")!="rear" or not bool(request().get("urgent",false)):
+		fail("Urgent rear warning failed to start after cancellation")
+		return
+	print("Actual simulator scheduler: forecast emergency cue, serialized cancellation and normal vehicle sequencing passed")
 	_cleanup()
 	quit(0)
