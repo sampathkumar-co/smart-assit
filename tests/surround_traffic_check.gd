@@ -94,5 +94,63 @@ func _run() -> void:
 			push_error("Receding car incorrectly described as approaching")
 			quit(1)
 			return
+	# Irregular/slow rendering cadence should still recover radial speed.
+	var slow_memory: Dictionary={}
+	var slow: Array=[]
+	for i in range(5):
+		slow=Traffic.update([{"key":"slow_car","label":"car","direction":"ahead","distance_m":12.0-float(i)*1.8}],slow_memory,3000+i*450,0.0,true)
+	if slow.is_empty() or not bool(slow[0]["approaching"]) or absf(float(slow[0]["closing_mps"])-4.0)>.35:
+		push_error("Closing velocity was lost at 450 ms sampling cadence: "+str(slow))
+		quit(1)
+		return
+	# First warning must not be a stationary/ordinary fallback while both
+	# vehicles are still collecting motion samples.
+	var first_memory: Dictionary={}
+	var first: Array=[]
+	for i in range(3):
+		first=Traffic.update([{"key":"near","label":"car","direction":"ahead","distance_m":5.0-float(i)*.9},{"key":"far","label":"truck","direction":"right","distance_m":12.0-float(i)*2.7}],first_memory,8000+i*450,0.0,true)
+		var ordinary: Dictionary={"key":"bin","label":"dustbin","direction":"ahead","distance_m":1.8,"road_mode":true}
+		first.append(ordinary)
+		var pick:=Policy.choose(first,{},{},8000+i*450)
+		if i<2 and not pick.is_empty():
+			push_error("Premature first vehicle/ordinary warning before speed estimate")
+			quit(1)
+			return
+		if i==2 and pick.get("key")!="far":
+			push_error("Wrong first vehicle after both speed estimates: "+str(pick))
+			quit(1)
+			return
+	# Severely delayed sampling must not suppress every warning forever.
+	var sparse_memory: Dictionary={}
+	var sparse: Array=[]
+	for i in range(3):
+		sparse=Traffic.update([{"key":"sparse","label":"car","direction":"ahead","distance_m":3.0}],sparse_memory,12000+i*1100,0.0,true)
+	if bool(sparse[0]["motion_pending"]) or Policy.choose(sparse,{},{},14200).get("key")!="sparse":
+		push_error("Motion warmup suppressed distance fallback indefinitely")
+		quit(1)
+		return
+	# A currently measured collider keeps its RGB name across the slower cadence.
+	var slow_tracks: Dictionary={71:{"label":"car","score":.8,"seen":4500,"last_live":4500}}
+	var live_hits: Array=[{"collider_id":71,"distance_m":2.5,"direction":"ahead"},{"collider_id":71,"distance_m":2.6,"direction":"ahead"}]
+	var named:=Depth.current_candidates({},live_hits,slow_tracks,5100,{},true)
+	if named.is_empty() or named[0]["label"]!="car":
+		push_error("Road classification was lost at slow sampling cadence")
+		quit(1)
+		return
+	var expired:=Depth.current_candidates({},live_hits,slow_tracks,5600,{},true)
+	if expired.is_empty() or expired[0]["label"]!="unidentified obstacle":
+		push_error("Road classification survived a stale measurement")
+		quit(1)
+		return
+	if not Depth.current_candidates({},[],slow_tracks,5100,{},true).is_empty():
+		push_error("Absent vehicle received a stale alert")
+		quit(1)
+		return
+	# A gap beyond the supported sensor interval must not use stale velocity.
+	var stale:=Traffic.update([{"key":"slow_car","label":"car","direction":"ahead","distance_m":3.0}],slow_memory,7000,0.0,true)
+	if stale.is_empty() or bool(stale[0]["approaching"]):
+		push_error("Stale closing velocity was reused after a sensor gap")
+		quit(1)
+		return
 	print("240-degree side views, lateral traffic, concise warnings and receding motion checks passed")
 	quit(0)
