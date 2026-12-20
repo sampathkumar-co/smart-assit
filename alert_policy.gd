@@ -131,6 +131,8 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 		return critical_trajectory(d) and not critical_trajectory(last)
 	if critical_trajectory(d) and not critical_trajectory(last):
 		return true
+	if bool(d.get("crossing_guidance",false)):
+		return str(d.get("signal_state",""))!=str(last.get("signal_state",""))
 	if bool(d.get("nav_info",false)):
 		return str(d.get("signal_state",""))!=str(last.get("signal_state","")) or now-int(last.get("at",-10000))>=15000
 	var tier:=hazard_tier(d)
@@ -153,6 +155,11 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 	# Footpath: nearest eligible obstacle, not moving-vehicle priority.
 	if not candidates.is_empty() and bool(candidates[0].get("road_mode",false)) and not bool(candidates[0].get("on_road",true)):
 		var eligible: Array=[]
+		# At a marked crossing, the dedicated wait/cross phase is more
+		# useful than a generic lamp colour or nearby ordinary object.
+		for d in candidates:
+			if bool(d.get("crossing_guidance",false)) and due(d,history,attempts,now):
+				return d.duplicate()
 		for d in candidates:
 			if due(d,history,attempts,now):
 				eligible.append(d)
@@ -345,6 +352,15 @@ static func navigation_phrase(d: Dictionary, lang: String) -> String:
 			return ("Caution. " if caution else "")+str(words[0])+(" ahead" if side=="ahead" else " on your "+side)+(", "+str(color[0]) if not str(color[0]).is_empty() else "")+", "+meters+" meters."
 
 static func phrase_for(d: Dictionary, lang: String, templates: Dictionary) -> String:
+	if bool(d.get("crossing_guidance",false)):
+		var go:=str(d.get("signal_state",""))=="cross"
+		match lang:
+			"te":
+				return "పాదచారుల సమయం. జీబ్రా క్రాసింగ్ దాటండి." if go else "ఆగండి. రోడ్డు దాటవద్దు."
+			"hi":
+				return "पैदल यात्री का समय। ज़ेब्रा क्रॉसिंग से पार करें।" if go else "रुकिए। सड़क पार न करें।"
+			_:
+				return "Pedestrian phase. Cross at the zebra crossing." if go else "Wait. Do not cross the road."
 	if bool(d.get("nav_feature",false)):
 		return navigation_phrase(d,lang)
 	if bool(d.get("road_mode",false)):
