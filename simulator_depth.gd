@@ -247,7 +247,35 @@ static func rank(detections: Array) -> Array:
 	return ordered
 
 # Forward low-height range fan, independent of image inference.
-static func body_hits(player: CollisionObject3D, wide := false, road := false) -> Array:
+# On roads the simulator also covers rear approach; collision geometry is
+# recorded only for bodies actually hit by a ray, never from scene labels.
+static func observed_geometry(hit: Dictionary, player: CollisionObject3D) -> Dictionary:
+	var body:=hit.get("collider") as CollisionObject3D
+	if body==null:
+		return {}
+	var shape_index:=int(hit.get("shape",-1))
+	if shape_index<0:
+		return {}
+	var owner:=body.shape_find_owner(shape_index)
+	if owner==0 and not body.get_shape_owners().has(owner):
+		return {}
+	var radius:=0.0
+	var origin: Vector3=body.shape_owner_get_transform(owner).origin
+	for j in range(body.shape_owner_get_shape_count(owner)):
+		var shape:=body.shape_owner_get_shape(owner,j)
+		if shape is BoxShape3D:
+			radius=maxf(radius,Vector2(shape.size.x,shape.size.z).length()*.5)
+		elif shape is CapsuleShape3D or shape is CylinderShape3D or shape is SphereShape3D:
+			radius=maxf(radius,float(shape.get("radius")))
+	radius+=Vector2(origin.x,origin.z).length()
+	# Broad walls/floors do not qualify as compact moving-body envelopes.
+	if radius<=.05 or radius>3.5:
+		return {}
+	var center:=Vector2(body.global_position.x,body.global_position.z)
+	var user:=Vector2(player.global_position.x,player.global_position.z)
+	return {"world_center":center,"relative_center":center-user,"collision_radius":radius}
+
+static func body_hits(player: CollisionObject3D, wide := false, road := false, rear:=true) -> Array:
 	var hits: Array = []
 	var world := player.get_world_3d()
 	if world==null:
@@ -256,8 +284,9 @@ static func body_hits(player: CollisionObject3D, wide := false, road := false) -
 	var excluded: Array[RID] = [player.get_rid()]
 	query.exclude=excluded
 	var space := world.direct_space_state
-	var steps:=48 if wide else 35
+	var steps:=72 if road and rear else (48 if wide else 35)
 	var reach:=30.0 if road else 5.5
+	var geometry: Dictionary={}
 	for height in [.13,.30,.55,.85,1.25,1.60]:
 		for i in range(-steps,steps+1):
 			var angle := float(i)*PI/72.0
@@ -272,12 +301,19 @@ static func body_hits(player: CollisionObject3D, wide := false, road := false) -
 				continue
 			var point: Vector3 = hit["position"]
 			var rid: RID = hit["rid"]
-			var side := "left" if angle>.26 else ("right" if angle<-.26 else "ahead")
-			hits.append({"collider_id":rid.get_id(),"distance_m":query.from.distance_to(point),"direction":side,"angle":angle,"body":true})
+			var side := "behind" if road and absf(angle)>2.35 else ("left" if angle>.26 else ("right" if angle<-.26 else "ahead"))
+			var entry: Dictionary={"collider_id":rid.get_id(),"distance_m":query.from.distance_to(point),"direction":side,"angle":angle,"body":true}
+			if road:
+				var id:=rid.get_id()
+				if not geometry.has(id):
+					geometry[id]=observed_geometry(hit,player)
+				entry.merge(geometry[id])
+			hits.append(entry)
 	return hits
 
 static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary, now: int, previous: Dictionary = {}, road := false) -> Array:
 	var groups: Dictionary = {}
+	var geometry: Dictionary={}
 	var ranges: PackedFloat32Array = grid.get("ranges",PackedFloat32Array())
 	var ids: PackedInt64Array = grid.get("ids",PackedInt64Array())
 	var vertical: PackedByteArray = grid.get("vertical",PackedByteArray())
@@ -291,7 +327,10 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 				var side := "left" if u<1.0/3.0 else ("right" if u>2.0/3.0 else "ahead")
 				_add_range(groups,ids[i],ranges[i],side,false)
 	for hit in body:
-		_add_range(groups,int(hit["collider_id"]),float(hit["distance_m"]),str(hit["direction"]),true)
+		var id:=int(hit["collider_id"])
+		_add_range(groups,id,float(hit["distance_m"]),str(hit["direction"]),true)
+		if hit.has("relative_center"):
+			geometry[id]={"world_center":hit["world_center"],"relative_center":hit["relative_center"],"collision_radius":hit["collision_radius"]}
 	var result: Array = []
 	for id in groups:
 		var all_entries: Array = groups[id]
@@ -318,7 +357,7 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 				continue
 			if named and distance>6.0:
 				continue
-		var votes := {"left":0,"ahead":0,"right":0}
+		var votes := {"left":0,"ahead":0,"right":0,"behind":0}
 		for entry in entries:
 			if float(entry["distance_m"])<=distance+.35:
 				votes[entry["direction"]]=int(votes[entry["direction"]])+1
@@ -330,9 +369,11 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 		if votes.has(old) and int(votes[old])>0 and int(votes[old])+1>=int(votes[direction]):
 			direction=old
 		var label_name := str(track["label"]) if named else "unidentified obstacle"
-		result.append({"key":str(id),"collider_id":id,"label":label_name,"direction":direction,
+		var item: Dictionary={"key":str(id),"collider_id":id,"label":label_name,"direction":direction,
 			"distance_m":maxf(.1,snappedf(distance,.1)),"score":float(track.get("score",0.0)) if named else 0.0,
-			"distance_source":"simulator_live_range","body_hit":not body_entries.is_empty()})
+			"distance_source":"simulator_live_range","body_hit":not body_entries.is_empty()}
+		item.merge(geometry.get(id,{}))
+		result.append(item)
 	return rank(result)
 
 static func _add_range(groups: Dictionary,id: int,distance: float,side: String,body: bool) -> void:
