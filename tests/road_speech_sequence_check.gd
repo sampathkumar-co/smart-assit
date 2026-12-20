@@ -1,8 +1,12 @@
 extends SceneTree
 const Simulator=preload("res://simulator.gd")
 const Policy=preload("res://alert_policy.gd")
+const Campus=preload("res://campus.gd")
+const Traffic=preload("res://traffic_motion.gd")
 var sim: Control
 var folder: String
+var road_world: Node3D
+var voice_button: CheckButton
 func _initialize() -> void:
 	call_deferred("_run")
 func fail(message: String) -> void:
@@ -10,6 +14,10 @@ func fail(message: String) -> void:
 	_cleanup()
 	quit(1)
 func _cleanup() -> void:
+	if is_instance_valid(road_world):
+		road_world.free()
+	if is_instance_valid(voice_button):
+		voice_button.free()
 	if is_instance_valid(sim):
 		sim.set("native_folder","")
 		var result: Label=sim.get("result")
@@ -115,6 +123,82 @@ func _run() -> void:
 	if request().get("key")!="rear" or not bool(request().get("urgent",false)):
 		fail("Urgent rear warning failed to start after cancellation")
 		return
+	# Exercise actual production moving cars, not hand-crafted risk dictionaries.
+	var campus:=Campus.new()
+	campus.scene_kind="road"
+	root.add_child(campus)
+	road_world=campus
+	campus.set_physics_process(false)
+	var cars: Array=[]
+	for actor in campus.moving_actors:
+		if actor["kind"]=="car":
+			cars.append(actor)
+	var actual:=CharacterBody3D.new()
+	campus.add_child(actual)
+	var capsule:=CapsuleShape3D.new()
+	capsule.radius=.27
+	capsule.height=1.6
+	var shape:=CollisionShape3D.new()
+	shape.shape=capsule
+	shape.position.y=.8
+	actual.add_child(shape)
+	var cam:=Camera3D.new()
+	actual.add_child(cam)
+	voice_button=CheckButton.new()
+	voice_button.button_pressed=true
+	sim.set("campus",campus)
+	sim.set("player",actual)
+	sim.set("camera",cam)
+	sim.set("voice",voice_button)
+	for index in range(cars.size()):
+		var actor: Dictionary=cars[index]
+		actor["phase"]=.1
+		campus._place_actor(actor,0)
+		# Start 22 m along the actual car's route, facing away from it.
+		var direction: Vector3=(actor["end"]-actor["start"]).normalized()
+		actual.position=Traffic.route_position(actor,0)+direction*22+Vector3.UP*.015
+		actual.rotation.y=atan2(-direction.x,-direction.z)
+		actual.velocity=Vector3.ZERO
+		sim.set("native_current",{})
+		sim.set("native_history",{})
+		sim.set("native_attempts",{})
+		sim.set("native_cancel_id",-1)
+		sim.set("native_quiet_until",0)
+		sim.set("selected_language","te")
+		await physics_frame
+		await physics_frame
+		sim.call("_native_live_update")
+		var submitted:=request()
+		var car: PhysicsBody3D=actor["body"]
+		if submitted.get("key")!=str(car.get_rid().get_id()) or not bool(submitted.get("urgent",false)) or submitted.get("cache_direction")!="behind":
+			fail("Actual road car did not produce an early Telugu alert: "+str(submitted))
+			return
+		var predicted: Dictionary=sim.get("native_current")["detection"]
+		var contact:=-1.0
+		var query:=PhysicsShapeQueryParameters3D.new()
+		query.shape=capsule
+		query.transform=Transform3D(Basis.IDENTITY,actual.global_position+Vector3.UP*.8)
+		query.exclude=[actual.get_rid()]
+		for tick in range(1,121):
+			campus._place_actor(actor,.05)
+			await physics_frame
+			for hit in actual.get_world_3d().direct_space_state.intersect_shape(query,32):
+				if hit["rid"]==car.get_rid():
+					contact=float(tick)*.05
+					break
+			if contact>=0:
+				break
+		if contact<3.0 or float(predicted["predicted_contact_s"])>=contact:
+			fail("Actual collision did not follow an advance alert: predicted="+str(predicted)+" contact="+str(contact))
+			return
+		print("Production car ",index," alert requested ",contact," simulated seconds before physical contact, forecast ",predicted["predicted_contact_s"])
+	# A stationary pedestrian safely on the footpath should not get a car forecast.
+	actual.position=Vector3(-5.5,.015,-6)
+	actual.velocity=Vector3.ZERO
+	if not Traffic.forecast_road_actors(campus.moving_actors,actual).is_empty():
+		fail("Footpath incorrectly triggered a car collision forecast")
+		return
 	print("Actual simulator scheduler: forecast emergency cue, serialized cancellation and normal vehicle sequencing passed")
 	_cleanup()
 	quit(0)
+
