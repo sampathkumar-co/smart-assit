@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 GAP_SECONDS = .55
+EMERGENCY_GAP_SECONDS = .12
 MAX_SPEECH_SECONDS = 12.0
 
 def open_audio_lock():
@@ -100,9 +101,33 @@ def command_for(req, voices):
     return [sys.executable,str(Path(__file__).resolve()),"--play",
             json.dumps(req,ensure_ascii=False),json.dumps(voices)]
 
+def write_emergency_tone(path):
+    # Locally generated short audible warning; does not require network TTS.
+    import math, struct, wave
+    sr=22050
+    frames=[]
+    for i in range(round(.20*sr)):
+        t=i/sr
+        envelope=min(1.,t/.015,max(0.,(.20-t)/.02))
+        freq=880 if t<.10 else 660
+        frames.append(struct.pack("<h",int(13000*envelope*math.sin(2*math.pi*freq*t))))
+    with wave.open(str(path),"wb") as wav:
+        wav.setparams((1,2,sr,0,"NONE","not compressed"))
+        wav.writeframes(b"".join(frames))
+
 def play_request(req, voices):
     code=req["language"]
     with tempfile.TemporaryDirectory(prefix="smart-assit-voice-") as folder:
+        inherited=tuple(int(v) for v in os.environ.get("SMART_ASSIT_AUDIO_FD","").split(",") if v.isdigit())
+        if req.get("urgent"):
+            # The same locked process plays the cue before synthesis; it
+            # cannot overlap another utterance, even with online TTS latency.
+            tone=Path(folder)/"urgent.wav"
+            write_emergency_tone(tone)
+            try:
+                subprocess.run(["/usr/bin/afplay",str(tone)],check=True,timeout=2,pass_fds=inherited)
+            except (OSError,subprocess.SubprocessError):
+                pass
         audio=Path(folder)/"speech.aiff"
         if sys.platform=="darwin" and (code in voices or code=="en"):
             subprocess.run(render_command(req,voices,audio),check=True,timeout=9)
@@ -110,7 +135,6 @@ def play_request(req, voices):
             from gtts import gTTS
             audio=Path(folder)/"speech.mp3"
             gTTS(req["text"],lang=code,timeout=8).save(str(audio))
-        inherited=tuple(int(v) for v in os.environ.get("SMART_ASSIT_AUDIO_FD","").split(",") if v.isdigit())
         playback=["/usr/bin/afplay"]
         if code=="te" and audio.suffix==".mp3":
             playback+=["-r","1.15"]
@@ -129,6 +153,7 @@ def supervise(folder, stop_event):
     keys=[]
     child_started=0.0
     quiet_until=0.0
+    last_stopped_at=-1000.0
     pending=None
     fd=open_audio_lock()
     locked=False
@@ -156,9 +181,16 @@ def supervise(folder, stop_event):
                         time.sleep(.05)
                         continue
                     child=None
-                    quiet_until=time.monotonic()+GAP_SECONDS
+                    emergency_cancel=bool(pending and pending.get("urgent") and not pending.get("text"))
+                    last_stopped_at=time.monotonic()
+                    quiet_until=last_stopped_at+(EMERGENCY_GAP_SECONDS if emergency_cancel else GAP_SECONDS)
                     publish(state,{"id":active_id,"busy":False,"result":outcome})
             now=time.monotonic()
+            # An urgent request may arrive just after a normal cancellation or
+            # completion. Shorten only the post-termination silence, never
+            # playback or the process ownership/termination checks.
+            if child is None and pending and pending.get("urgent"):
+                quiet_until=min(quiet_until,last_stopped_at+EMERGENCY_GAP_SECONDS)
             if child is None and locked and now>=quiet_until:
                 fcntl.flock(fd,fcntl.LOCK_UN)
                 locked=False
