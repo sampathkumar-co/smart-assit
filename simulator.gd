@@ -886,7 +886,13 @@ func _native_show_target(target: Dictionary) -> void:
 		result.text="No current measured obstacle."
 		return
 	if bool(target.get("crossing_guidance",false)):
-		result.text="SIM pedestrian phase: CROSS at zebra" if target.get("signal_state")=="cross" else "SIM pedestrian phase: WAIT"
+		var state:=str(target.get("signal_state","wait"))
+		var side:=str(target.get("direction","ahead")).to_upper()
+		match state:
+			"locate": result.text="SIM zebra crossing: "+side+" · stay on footpath"
+			"align": result.text="SIM zebra crossing: turn "+side+" · wait"
+			"cross": result.text="SIM pedestrian phase: MOVE FORWARD"
+			_: result.text="SIM pedestrian phase: WAIT"
 		return
 	var motion_text: String=" · getting closer" if bool(target.get("approaching",false)) else (" · moving away" if bool(target.get("receding",false)) else "")
 	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
@@ -946,7 +952,7 @@ func _native_announce(detections: Array) -> void:
 			if d["key"]==old["key"]:
 				current=d
 				break
-		if bool(old.get("crossing_guidance",false)) and (current.is_empty() or current.get("signal_state")!=old.get("signal_state")):
+		if bool(old.get("crossing_guidance",false)) and (current.is_empty() or current.get("signal_state")!=old.get("signal_state") or current.get("direction")!=old.get("direction")):
 			_native_cancel_speech(true)
 			return
 		# A moving-road warning is a committed sentence: even if the next
@@ -1004,9 +1010,13 @@ func _native_announce(detections: Array) -> void:
 	native_speech_id+=1
 	var cache_key:=str(available.get("direction","ahead")) if bool(available.get("simulation_vehicle",false)) else ""
 	if bool(available.get("crossing_guidance",false)):
-		cache_key="cross_go" if available.get("signal_state")=="cross" else "cross_wait"
+		var crossing_state:=str(available.get("signal_state","wait"))
+		if crossing_state=="locate" or crossing_state=="align":
+			cache_key="cross_"+crossing_state+"_"+str(available.get("direction","ahead"))
+		else:
+			cache_key="cross_forward" if crossing_state=="cross" else "cross_wait"
 	var request: Dictionary={"id":native_speech_id,"key":key,"language":selected_language,"text":phrase,"cache_direction":cache_key,"urgent":AlertPolicy.critical_trajectory(available) or (bool(available.get("approaching",false)) and AlertPolicy.hazard_tier(available)==0)}
-	if cache_key=="cross_go":
+	if cache_key=="cross_forward":
 		# Never start a delayed "cross" utterance after the permitted window.
 		request["expires_at"]=Time.get_unix_time_from_system()+float(available.get("valid_for_s",0))
 	if _native_write("speech.json",request):
@@ -1094,4 +1104,5 @@ func _build_side_previews() -> void:
 		preview.texture=side_views[side]["view"].get_texture()
 		stack.add_child(preview)
 		side_preview[side]=preview
+
 
