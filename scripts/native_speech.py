@@ -88,7 +88,7 @@ def render_command(req, voices, output):
     code=req["language"]
     command=["/usr/bin/say","-o",str(output)]
     if code!="en":
-        command+=["-r","280" if code=="te" else "235"]
+        command+=["-r","320" if code=="te" else "235"]
     if code in voices:
         command+=["-v",voices[code]]
     return command+[req["text"]]
@@ -111,7 +111,10 @@ def play_request(req, voices):
             audio=Path(folder)/"speech.mp3"
             gTTS(req["text"],lang=code,timeout=8).save(str(audio))
         inherited=tuple(int(v) for v in os.environ.get("SMART_ASSIT_AUDIO_FD","").split(",") if v.isdigit())
-        subprocess.run(["/usr/bin/afplay",str(audio)],check=True,timeout=12,pass_fds=inherited)
+        playback=["/usr/bin/afplay"]
+        if code=="te" and audio.suffix==".mp3":
+            playback+=["-r","1.15"]
+        subprocess.run(playback+[str(audio)],check=True,timeout=12,pass_fds=inherited)
     return 0
 
 def supervise(folder, stop_event):
