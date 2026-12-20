@@ -1,7 +1,7 @@
 extends RefCounted
 ## Simulated fixture-assisted perception: require a real line-of-sight
 ## ray hit on geometry. Semantic fixture labels and signal state are not AI.
-static func scan(player: CollisionObject3D, road: bool) -> Array:
+static func scan(player: CollisionObject3D, road: bool, recognized: Dictionary={}, detector_only:=false) -> Array:
 	var world:=player.get_world_3d()
 	if world==null or not player.is_inside_tree():
 		return []
@@ -15,7 +15,23 @@ static func scan(player: CollisionObject3D, road: bool) -> Array:
 		var fixture:=candidate as StaticBody3D
 		if fixture==null or fixture.get_world_3d()!=world:
 			continue
-		var kind:=str(fixture.get_meta("nav_feature",""))
+		var id:=fixture.get_rid().get_id()
+		var label:=str(recognized.get(id,{}).get("label",""))
+		var kind: String=""
+		var state: String=""
+		var confidence:=0.0
+		if detector_only:
+			if label in ["zebra crossing","staircase","step"]:
+				kind=label
+			elif label in ["traffic signal red","traffic signal yellow","traffic signal green"]:
+				kind="traffic signal"
+				state=label.trim_prefix("traffic signal ")
+			else:
+				continue
+			confidence=float(recognized[id].get("score",0.0))
+		else:
+			kind=str(fixture.get_meta("nav_feature",""))
+			state=str(fixture.get_meta("signal_state",""))
 		var informational:=kind in ["zebra crossing","traffic signal"]
 		if informational and not road:
 			continue
@@ -44,9 +60,8 @@ static func scan(player: CollisionObject3D, road: bool) -> Array:
 			direction="left" if hit_local.x<-.35 and absf(hit_local.x)>-hit_local.z*.27 else ("right" if hit_local.x>.35 and absf(hit_local.x)>-hit_local.z*.27 else "ahead")
 		if hit_count<(2 if kind=="zebra crossing" else 1):
 			continue
-		var id:=fixture.get_rid().get_id()
 		found.append({"key":"nav:"+str(id),"collider_id":id,"label":kind,"direction":direction,
-			"distance_m":maxf(.1,snappedf(nearest,.1)),"score":0.0,"nav_feature":true,"nav_info":informational,
-			"ground_hazard":not informational,"signal_state":str(fixture.get_meta("signal_state","")),
+			"distance_m":maxf(.1,snappedf(nearest,.1)),"score":confidence,"navigation_yolo":detector_only,"nav_feature":true,"nav_info":informational,
+			"ground_hazard":not informational,"signal_state":state,
 			"distance_source":"simulator_fixture_rays","road_mode":road})
 	return found
