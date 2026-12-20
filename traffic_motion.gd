@@ -145,12 +145,67 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 
 # Simulation-only safety channel: exact scripted actor route, independent of
 # camera visibility and learned class. Never used for real camera claims.
-static func route_position(actor: Dictionary, future: float) -> Vector3:
+# Shared traffic controller: the simulator and its predictor integrate
+# the same signal schedule, acceleration and stop line constraints.
+const SIGNAL_CYCLE:=16.0
+const CAR_ACCEL:=2.5
+const CAR_BRAKE:=4.5
+const NORTH_STOP_Z:=-.15
+const SOUTH_STOP_Z:=-7.85
+
+static func signal_state(clock: float, offset: float) -> String:
+	var phase:=fposmod(clock+offset,SIGNAL_CYCLE)
+	# Opposing phases are eight seconds apart. A one-second all-red
+	# interval separates each amber from the next direction's green.
+	return "green" if phase>=8.0 and phase<13.0 else ("yellow" if phase>=13.0 and phase<15.0 else "red")
+
+static func position_at_phase(actor: Dictionary, phase: float) -> Vector3:
 	var start: Vector3=actor["start"]
 	var finish: Vector3=actor["end"]
-	var length:=start.distance_to(finish)
-	var phase:=fposmod(float(actor["phase"])+future*float(actor["speed"])/maxf(length,.01),2.0)
 	return start.lerp(finish,phase if phase<=1.0 else 2.0-phase)
+
+static func advance_road_actor(actor: Dictionary, delta: float) -> void:
+	var length: float=actor["start"].distance_to(actor["end"])
+	var phase:=float(actor["phase"])
+	var clock:=float(actor.get("traffic_clock",0.0))
+	var cruise:=float(actor["speed"])
+	var speed:=float(actor.get("actual_speed",cruise)) if bool(actor.get("signal_controlled",false)) else cruise
+	var direction: Vector3=(actor["end"]-actor["start"]).normalized()*(1.0 if phase<1.0 else -1.0)
+	var pos:=position_at_phase(actor,phase)
+	var stop_distance:=INF
+	if bool(actor.get("signal_controlled",false)):
+		var north:=direction.z<0.0
+		var offset:=0.0 if north else 8.0
+		var stop_z:=NORTH_STOP_Z if north else SOUTH_STOP_Z
+		var signed_distance:=(stop_z-pos.z)*signf(direction.z)
+		# Already beyond the line: clear the crossing, never reverse or
+		# stop a car inside it when the light changes.
+		if signal_state(clock+delta,offset)!="green" and signed_distance>=-.001:
+			stop_distance=maxf(0.0,signed_distance)
+	var target:=cruise
+	if is_finite(stop_distance):
+		target=minf(cruise,sqrt(2.0*CAR_BRAKE*stop_distance))
+	var next_speed:=move_toward(speed,target,(CAR_BRAKE if target<speed else CAR_ACCEL)*delta)
+	var distance:=(speed+next_speed)*.5*delta
+	if is_finite(stop_distance) and distance>=stop_distance:
+		distance=stop_distance
+		next_speed=0.0
+	actor["phase"]=fposmod(phase+distance/maxf(length,.01),2.0)
+	actor["actual_speed"]=next_speed
+	actor["traffic_clock"]=fposmod(clock+delta,SIGNAL_CYCLE)
+
+static func route_position(actor: Dictionary, future: float) -> Vector3:
+	if not bool(actor.get("signal_controlled",false)):
+		var length: float=actor["start"].distance_to(actor["end"])
+		var phase:=fposmod(float(actor["phase"])+future*float(actor["speed"])/maxf(length,.01),2.0)
+		return position_at_phase(actor,phase)
+	var state:=actor.duplicate()
+	var remaining:=maxf(0.0,future)
+	while remaining>.00001:
+		var dt:=minf(remaining,.05)
+		advance_road_actor(state,dt)
+		remaining-=dt
+	return position_at_phase(state,float(state["phase"]))
 
 static func car_surface_range(relative: Vector3, axis: Vector3, cross: Vector3) -> float:
 	return maxf(.05,Vector2(maxf(0,absf(relative.dot(axis))-2.0),maxf(0,absf(relative.dot(cross))-.93)).length())
@@ -163,6 +218,11 @@ static func forecast_road_actors(actors: Array, player: CharacterBody3D, include
 		if actor.get("kind")!="car" or not is_instance_valid(actor.get("body")):
 			continue
 		var car: PhysicsBody3D=actor["body"]
+		var actual_speed:=float(actor.get("actual_speed",actor["speed"])) if bool(actor.get("signal_controlled",false)) else float(actor["speed"])
+		# Red-light stopped vehicles are static obstacles, not approaching
+		# traffic. Resume moving-traffic alerts when their speed increases.
+		if bool(actor.get("signal_controlled",false)) and actual_speed<=.05:
+			continue
 		var now_pos:=route_position(actor,0.0)
 		var relative:=now_pos-origin
 		var axis: Vector3=(actor["end"]-actor["start"]).normalized()
@@ -170,9 +230,12 @@ static func forecast_road_actors(actors: Array, player: CharacterBody3D, include
 		# Road car collider is 1.86 by 4.0 m, player radius .27 m.
 		# Extra .25 m margin forecasts before actual contact.
 		var contact:=INF
+		var forecast_actor: Dictionary=actor.duplicate()
 		for step in range(121):
 			var t:=float(step)*.05
-			var offset:=route_position(actor,t)-(origin+velocity*t)
+			if step>0:
+				advance_road_actor(forecast_actor,.05)
+			var offset:=position_at_phase(forecast_actor,float(forecast_actor["phase"]))-(origin+velocity*t)
 			if absf(offset.dot(axis))<=2.52 and absf(offset.dot(cross))<=1.45:
 				contact=t
 				break
@@ -193,5 +256,5 @@ static func forecast_road_actors(actors: Array, player: CharacterBody3D, include
 		var local:=player.global_basis.inverse()*relative
 		var side: String="ahead" if local.z<=-absf(local.x) else ("behind" if local.z>=absf(local.x) else ("left" if local.x<0 else "right"))
 		var id:=car.get_rid().get_id()
-		risks.append({"key":str(id),"collider_id":id,"label":"car","direction":side,"distance_m":range_m,"closing_mps":maxf(0,closing),"vehicle_speed_mps":float(actor["speed"]),"approaching":true,"road_mode":true,"on_road":true,"predicted_contact_s":contact,"simulation_forecast":is_finite(contact),"simulation_vehicle":true})
+		risks.append({"key":str(id),"collider_id":id,"label":"car","direction":side,"distance_m":range_m,"closing_mps":maxf(0,closing),"vehicle_speed_mps":actual_speed,"approaching":true,"road_mode":true,"on_road":true,"predicted_contact_s":contact,"simulation_forecast":is_finite(contact),"simulation_vehicle":true})
 	return risks
