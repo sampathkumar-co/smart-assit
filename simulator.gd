@@ -864,6 +864,13 @@ func _native_live_update() -> void:
 		var using_road:=GroundHazards.on_road(player)
 		for d in detections:
 			d["on_road"]=using_road
+		var guidance:=Traffic.crossing_guidance(campus.get("moving_actors"),player,float(campus.get("signal_clock")),speed)
+		if not guidance.is_empty():
+			# Avoid duplicate lamp/paint narration at the crossing.
+			for i in range(detections.size()-1,-1,-1):
+				if bool(detections[i].get("nav_info",false)):
+					detections.remove_at(i)
+			detections.append(guidance)
 	if not voice.button_pressed:
 		_native_heartbeat_for({})
 		return
@@ -877,6 +884,9 @@ func _native_heartbeat_for(target: Dictionary) -> void:
 func _native_show_target(target: Dictionary) -> void:
 	if target.is_empty():
 		result.text="No current measured obstacle."
+		return
+	if bool(target.get("crossing_guidance",false)):
+		result.text="SIM pedestrian phase: CROSS at zebra" if target.get("signal_state")=="cross" else "SIM pedestrian phase: WAIT"
 		return
 	var motion_text: String=" · getting closer" if bool(target.get("approaching",false)) else (" · moving away" if bool(target.get("receding",false)) else "")
 	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
@@ -936,6 +946,9 @@ func _native_announce(detections: Array) -> void:
 			if d["key"]==old["key"]:
 				current=d
 				break
+		if bool(old.get("crossing_guidance",false)) and (current.is_empty() or current.get("signal_state")!=old.get("signal_state")):
+			_native_cancel_speech(true)
+			return
 		# A moving-road warning is a committed sentence: even if the next
 		# vehicle becomes closer, finish playback before selecting again.
 		# Stop/mute/reset and timeout still cancel through their own paths.
@@ -952,6 +965,11 @@ func _native_announce(detections: Array) -> void:
 				return
 			_native_heartbeat_for(old)
 			_native_show_target(current_risk)
+			return
+		if bool(available.get("crossing_guidance",false)) and not bool(old.get("crossing_guidance",false)) and AlertPolicy.hazard_tier(old)>0:
+			# A timed crossing phase should not wait behind ordinary
+			# object narration. Stop and acknowledge before speaking.
+			_native_cancel_speech(true)
 			return
 		var elapsed:=now-int(native_current["sent"])
 		# A small visibility gap is normal during movement; do not chop a
@@ -984,7 +1002,14 @@ func _native_announce(detections: Array) -> void:
 		return
 	_native_heartbeat_for(available)
 	native_speech_id+=1
-	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase,"cache_direction":str(available.get("direction","ahead")) if bool(available.get("simulation_vehicle",false)) else "", "urgent":AlertPolicy.critical_trajectory(available) or (bool(available.get("approaching",false)) and AlertPolicy.hazard_tier(available)==0)}):
+	var cache_key:=str(available.get("direction","ahead")) if bool(available.get("simulation_vehicle",false)) else ""
+	if bool(available.get("crossing_guidance",false)):
+		cache_key="cross_go" if available.get("signal_state")=="cross" else "cross_wait"
+	var request: Dictionary={"id":native_speech_id,"key":key,"language":selected_language,"text":phrase,"cache_direction":cache_key,"urgent":AlertPolicy.critical_trajectory(available) or (bool(available.get("approaching",false)) and AlertPolicy.hazard_tier(available)==0)}
+	if cache_key=="cross_go":
+		# Never start a delayed "cross" utterance after the permitted window.
+		request["expires_at"]=Time.get_unix_time_from_system()+float(available.get("valid_for_s",0))
+	if _native_write("speech.json",request):
 		native_attempts[key]=now
 		native_alert_caption=phrase
 		native_current={"id":native_speech_id,"sent":now,"detection":available.duplicate()}
