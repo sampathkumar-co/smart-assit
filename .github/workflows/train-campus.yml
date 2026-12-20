@@ -2,12 +2,12 @@ name: Train Smart Assit campus detector
 on:
   push:
     branches: ['codex/smart-assit-rigged-student']
-    paths: ['scripts/train_campus.py','scripts/render_campus.gd','scripts/make_campus_dataset.py','scripts/campus_classes.json','.github/workflows/train-campus.yml']
+    paths: ['scripts/train_campus.py','scripts/render_campus.gd','scripts/make_campus_dataset.py','scripts/campus_classes.json','campus.gd','.github/workflows/train-campus.yml']
   workflow_dispatch:
     inputs:
       frames:
         description: Training images (validation/test additional)
-        default: '480'
+        default: '768'
       epochs:
         description: Fine-tuning epochs
         default: '20'
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   training:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       OMP_NUM_THREADS: '2'
       MKL_NUM_THREADS: '2'
@@ -43,7 +43,7 @@ jobs:
           sudo install Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
       - name: Generate real rendered RGB and instance masks
         env:
-          FRAMES: ${{ inputs.frames || '480' }}
+          FRAMES: ${{ inputs.frames || '768' }}
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           set -o pipefail
@@ -69,6 +69,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: campus-detector-validated
+          name: campus-navigation-detector-validated
           path: training-results/deployment/
           if-no-files-found: ignore
