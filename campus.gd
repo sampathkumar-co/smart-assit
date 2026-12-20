@@ -1,6 +1,7 @@
 extends Node3D
 ## Procedural campus assets. All detector input is captured by the player camera.
 
+const TrafficController=preload("res://traffic_motion.gd")
 const WALL := Color("#e5ddce")
 const TRIM := Color("#344c54")
 const WOOD := Color("#956446")
@@ -368,8 +369,7 @@ func _physics_process(delta: float) -> void:
 	if scene_kind=="road":
 		signal_clock=fposmod(signal_clock+delta,16.0)
 		for signal_unit in signal_units:
-			var phase:=fposmod(signal_clock+float(signal_unit["offset"]),16.0)
-			_set_signal(signal_unit,"red" if phase<7.0 else ("green" if phase<13.0 else "yellow"))
+			_set_signal(signal_unit,TrafficController.signal_state(signal_clock,float(signal_unit["offset"])))
 	if scene_kind != "corridor" or not is_instance_valid(walker) or not is_instance_valid(student_animation):
 		return
 	walk_time += delta
@@ -502,6 +502,9 @@ func road() -> void:
 	for z in range(-34,11,5):
 		box(self, Vector3(0,.031,z), Vector3(.14,.014,2.6), Color("#f2d477"))
 	zebra_crossing(Vector3(0,0,-4))
+	# Stop bars just before each approach to the painted crosswalk.
+	for z in [-2.45,-5.55]:
+		box(self,Vector3(0,.038,z),Vector3(9.0,.018,.20),Color("#f4f3eb"))
 	raised_feature(Vector3(-6.6,0,-10.5),4)
 	raised_feature(Vector3(6.0,0,-10.5),1)
 	for x in [-10.0,10.0]:
@@ -637,7 +640,7 @@ func traffic_signal(pos: Vector3, offset:=0.0) -> StaticBody3D:
 		lamps.append(lamp)
 	var entry: Dictionary={"unit":unit,"head":head_node,"lamps":lamps,"offset":offset,"state":""}
 	signal_units.append(entry)
-	_set_signal(entry,"red" if offset<7.0 else ("green" if offset<13.0 else "yellow"))
+	_set_signal(entry,TrafficController.signal_state(signal_clock,offset))
 	return unit
 
 func _set_signal(entry: Dictionary, state: String) -> void:
@@ -703,10 +706,10 @@ func _add_scene_motion() -> void:
 		"road":
 			# Keep stateful lamps out of static mesh batching.
 			traffic_signal(Vector3(-4.9,0,-5.9),0.0)
-			traffic_signal(Vector3(4.9,0,-2.3),8.0)
+			traffic_signal(Vector3(4.9,0,-2.3),8.0).rotation.y=PI
 			add_walking_actor(Vector3(-6.25,0,1.8), Vector3(-6.25,0,-15.0), 1.25, .15)
 			add_walking_actor(Vector3(5.5,0,-4.0), Vector3(-3.8,0,-4.0), 1.0, .25)
-			add_moving_car(Vector3(-2.15,0,8.0), Vector3(-2.15,0,-32.0), Color("#c74a38"), 5.5, .21)
+			add_moving_car(Vector3(-2.15,0,8.0), Vector3(-2.15,0,-32.0), Color("#c74a38"), 5.5, .10)
 			add_moving_car(Vector3(1.1,0,-30.0), Vector3(1.1,0,8.0), Color("#4076a8"), 4.6, .45)
 		"park":
 			add_walking_actor(Vector3(.5,0,1.0), Vector3(.5,0,-15.5), 1.1, .16)
@@ -735,7 +738,7 @@ func add_walking_actor(start: Vector3, end: Vector3, speed_mps: float, phase: fl
 
 func add_moving_car(start: Vector3, end: Vector3, paint: Color, speed_mps: float, phase: float) -> void:
 	var body := road_car(start, paint, true)
-	moving_actors.append({"body":body,"start":start,"end":end,"speed":speed_mps,"phase":phase,"kind":"car"})
+	moving_actors.append({"body":body,"start":start,"end":end,"speed":speed_mps,"phase":phase,"kind":"car","signal_controlled":scene_kind=="road","actual_speed":speed_mps,"traffic_clock":signal_clock})
 	_place_actor(moving_actors.back(), 0.0)
 
 func _place_actor(actor: Dictionary, delta: float) -> void:
@@ -743,8 +746,16 @@ func _place_actor(actor: Dictionary, delta: float) -> void:
 	var start: Vector3 = actor["start"]
 	var end: Vector3 = actor["end"]
 	var length := start.distance_to(end)
-	var phase: float = fposmod(float(actor["phase"]) + delta * float(actor["speed"]) / maxf(length, .01), 2.0)
-	actor["phase"] = phase
+	if bool(actor.get("signal_controlled",false)):
+		# Integrate small steps, also when tools advance the scene manually.
+		var remaining:=delta
+		while remaining>.00001:
+			var dt:=minf(remaining,.05)
+			TrafficController.advance_road_actor(actor,dt)
+			remaining-=dt
+	else:
+		actor["phase"]=fposmod(float(actor["phase"])+delta*float(actor["speed"])/maxf(length,.01),2.0)
+	var phase: float=actor["phase"]
 	var forward := phase < 1.0
 	var t := phase if forward else 2.0-phase
 	var target := start.lerp(end,t)
@@ -755,6 +766,8 @@ func _place_actor(actor: Dictionary, delta: float) -> void:
 
 func _update_actors(delta: float) -> void:
 	for actor in moving_actors:
+		if bool(actor.get("signal_controlled",false)):
+			actor["traffic_clock"]=signal_clock
 		_place_actor(actor,delta)
 
 func motion_snapshot() -> Dictionary:
@@ -884,3 +897,4 @@ func two_wheeler(pos: Vector3,motorized: bool) -> void:
 	var shape:=BoxShape3D.new()
 	shape.size=Vector3(.55,1.2,2.1)
 	collider(unit,Vector3(0,.6,0),shape)
+
