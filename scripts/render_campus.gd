@@ -14,6 +14,7 @@ var manifest: Array=[]
 var out: String
 var per_split:=120
 var classes: Array
+const NEW_LABELS=["zebra crossing","staircase","step","pothole","open drain","open manhole","traffic signal red","traffic signal yellow","traffic signal green"]
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -57,6 +58,15 @@ func _make_world(kind: String) -> void:
 		mask.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		mask.albedo_color=Color.BLACK if idx<0 else color_for(idx)
 		mesh_records.append({"mesh":mesh,"material":mesh.material_override,"mask":mask,"shadow":mesh.has_meta("train_shadow")})
+	# Associate state-specific head masks with the generic traffic-light
+	# parent so the generic box still surrounds the entire signal.
+	for i in range(roots.size()):
+		var parent:=roots[i].get_parent()
+		if str(roots[i].get_meta("train_label","")).begins_with("traffic signal ") and roots.has(parent):
+			var parent_index:=roots.find(parent)
+			var extra: Array=label_records[parent_index].get("extra_rgb",[])
+			extra.append(label_records[i]["rgb"])
+			label_records[parent_index]["extra_rgb"]=extra
 	for node in world.find_children("*","Label3D",true,false):
 		texts.append(node as Label3D)
 
@@ -98,7 +108,7 @@ func _run() -> void:
 	for split_index in range(3):
 		var split: String=splits[split_index]
 		rng.seed=72311+split_index*100003
-		var count:=per_split if split_index==0 else maxi(192,per_split/4)
+		var count:=per_split if split_index==0 else maxi(320,per_split/3)
 		for kind in kinds:
 			_make_world(kind)
 			var env:=world.get_child(0) as WorldEnvironment
@@ -106,15 +116,35 @@ func _run() -> void:
 			var by_class: Dictionary = {}
 			for candidate in roots:
 				var name := str(candidate.get_meta("train_label"))
-				if not by_class.has(name):
-					by_class[name] = []
-				by_class[name].append(candidate)
+				if name.begins_with("traffic signal "):
+					for state_name in ["traffic signal red","traffic signal yellow","traffic signal green"]:
+						if not by_class.has(state_name):
+							by_class[state_name]=[]
+						by_class[state_name].append(candidate)
+				else:
+					if not by_class.has(name):
+						by_class[name]=[]
+					by_class[name].append(candidate)
 			var names: Array = by_class.keys()
+			var schedule: Array=[]
 			for i in range(ceili(float(count)/4)):
-				var choices: Array = by_class[names[i%names.size()]]
+				schedule.append(names[i%names.size()])
+			# Extra independent views for each newly added class, including
+			# all signal states even when an initial fixture is not yellow.
+			for name in NEW_LABELS:
+				if by_class.has(name):
+					for i in range(18 if split_index==0 else 10):
+						schedule.append(name)
+			for i in range(schedule.size()):
+				var requested_label: String=schedule[i]
+				var choices: Array = by_class[requested_label]
 				var target: Node3D = choices[rng.randi_range(0,choices.size()-1)]
 				# Move actors between shots deterministically; freeze them for each RGB/mask pair.
 				world.call("_physics_process",rng.randf_range(.1,1.4))
+				if requested_label.begins_with("traffic signal "):
+					for entry in world.get("signal_units"):
+						if entry["head"]==target:
+							world.call("_set_signal",entry,requested_label.trim_prefix("traffic signal "))
 				var label_name:=str(target.get_meta("train_label"))
 				var center:=target.global_position
 				var height:=1.0
@@ -128,6 +158,10 @@ func _run() -> void:
 					center.y=target.global_position.y+.55
 				elif label_name=="traffic light":
 					center.y=target.global_position.y+1.65
+				elif label_name.begins_with("traffic signal "):
+					center=target.global_position
+				elif label_name in NEW_LABELS:
+					center.y=target.global_position.y+(.32 if label_name=="staircase" else .06)
 				var angle:=rng.randf_range(-PI,PI)
 				var distance:=rng.randf_range(2.2,9.0) if kind=="road" or kind=="park" else rng.randf_range(1.6,5.5)
 				if label_name in ["truck","bus"]:
@@ -136,6 +170,13 @@ func _run() -> void:
 					distance=rng.randf_range(.75,1.7)
 				elif label_name in ["dustbin","bicycle","motorcycle"]:
 					distance=rng.randf_range(2.0,4.3)
+				elif label_name.begins_with("traffic signal "):
+					angle=rng.randf_range(-.8,.8)
+					distance=rng.randf_range(2.1,5.2)
+				elif label_name in ["pothole","open drain","open manhole"]:
+					distance=rng.randf_range(1.0,2.5)
+				elif label_name in NEW_LABELS:
+					distance=rng.randf_range(1.4,4.0)
 				var pos:=Vector3(center.x+sin(angle)*distance,rng.randf_range(1.25,1.9),center.z+cos(angle)*distance)
 				if label_name=="book":
 					pos.y=rng.randf_range(1.55,1.9)
@@ -166,6 +207,9 @@ func _run() -> void:
 				_mask_mode(true)
 				var mask:=await _render()
 				mask.save_png(out.path_join(stem+"-mask.png"))
+				# Signal-head class follows the actual rendered lamp state.
+				for j in range(roots.size()):
+					label_records[j]["class"]=classes.find(str(roots[j].get_meta("train_label")))
 				manifest.append({"stem":stem,"split":split,"scene":kind,"labels":label_records.duplicate(true)})
 				_mask_mode(false)
 				if i%20==0:
