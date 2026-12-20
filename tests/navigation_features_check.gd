@@ -2,6 +2,7 @@ extends SceneTree
 const Campus=preload("res://campus.gd")
 const Nav=preload("res://navigation_features.gd")
 const Policy=preload("res://alert_policy.gd")
+const Traffic=preload("res://traffic_motion.gd")
 func _initialize() -> void:
 	call_deferred("_run")
 func check(ok: bool,message: String) -> bool:
@@ -110,5 +111,71 @@ func _run() -> void:
 	await physics_frame
 	if not check(not get_kind(Nav.scan(full_player,true),"zebra crossing").is_empty(),"Full road crossing not visible from near approach"):
 		return
+	# Use both production vehicles and both actual signal fixtures.
+	full_road.set_physics_process(false)
+	var cars: Array=[]
+	for actor in full_road.moving_actors:
+		if actor["kind"]=="car":
+			cars.append(actor)
+	for direction in range(2):
+		var actor: Dictionary=cars[direction]
+		var body: Node3D=actor["body"]
+		var start_clock:=0.0 if direction==0 else 8.0
+		var stop_z:=Traffic.NORTH_STOP_Z if direction==0 else Traffic.SOUTH_STOP_Z
+		full_road.signal_clock=start_clock
+		actor["traffic_clock"]=start_clock
+		actor["phase"]=.10 if direction==0 else .45
+		actor["actual_speed"]=actor["speed"]
+		full_road._place_actor(actor,0)
+		full_player.position=Vector3(body.position.x,.015,-9.0 if direction==0 else 1.0)
+		if not check(Traffic.forecast_road_actors([actor],full_player).is_empty(),"Red light forecast predicted a collision beyond the crossing"):
+			return
+		var future:=Traffic.route_position(actor,3.0)
+		for i in range(60):
+			full_road._physics_process(.05)
+		if not check(absf(body.position.z-stop_z)<.04 and float(actor["actual_speed"])<.05,"Car did not stop at its red signal: "+str(body.position)+" / "+str(actor["actual_speed"])):
+			return
+		if not check(absf(future.z-body.position.z)<.05,"Forecast disagreed with actual red-light motion"):
+			return
+		var stopped:=body.position
+		for i in range(60):
+			full_road._physics_process(.05)
+		if not check(body.position.distance_to(stopped)<.01 and full_road.signal_units[direction]["state"]=="red","Vehicle moved while signal stayed red"):
+			return
+		if not check(Traffic.forecast_road_actors([actor],full_player,true).is_empty(),"Stopped vehicle reported as approaching"):
+			return
+		for i in range(50):
+			full_road._physics_process(.05)
+		if not check(full_road.signal_units[direction]["state"]=="green" and body.position.distance_to(stopped)>.1 and float(actor["actual_speed"])>0.5,"Car did not resume after green"):
+			return
+		print("Direction ",direction,": red stop line ",stop_z,", hold and green restart passed")
+	# No conflicting green/amber release across opposing approaches.
+	for phase_step in range(160):
+		var clock:=float(phase_step)*.1
+		if not check(Traffic.signal_state(clock,0)=="red" or Traffic.signal_state(clock,8)=="red","Both approaches released simultaneously"):
+			return
+	# An amber approach stops at the line; a vehicle already inside
+	# the crossing continues to clear it rather than reversing.
+	var north: Dictionary=cars[0]
+	full_road.signal_clock=13.2
+	north["phase"]=.10
+	north["traffic_clock"]=13.2
+	north["actual_speed"]=north["speed"]
+	full_road._place_actor(north,0)
+	for i in range(60):
+		full_road._physics_process(.05)
+	if not check(absf(north["body"].position.z-Traffic.NORTH_STOP_Z)<.04 and float(north["actual_speed"])<.05,"Amber approach failed to stop"):
+		return
+	north["phase"]=.30
+	north["actual_speed"]=north["speed"]
+	full_road.signal_clock=0.0
+	north["traffic_clock"]=0.0
+	full_road._place_actor(north,0)
+	var before: float=north["body"].position.z
+	full_road._physics_process(.4)
+	if not check(north["body"].position.z<before-.5,"Vehicle already in the crossing failed to clear on red"):
+		return
+	print("Amber stop, all-red transition and crossing clearance passed")
 	print("Zebra crossing, red/green/yellow cycle, step, stairs, occlusion, language, full road and priority checks passed")
 	quit(0)
+
