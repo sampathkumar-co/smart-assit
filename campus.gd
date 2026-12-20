@@ -450,7 +450,11 @@ func road_ground() -> void:
 	for pit in pits:
 		var body:=StaticBody3D.new()
 		body.set_meta("ground_hazard",pit["kind"])
+		body.set_meta("train_label",pit["kind"])
 		add_child(body)
+		var first_part: Rect2=pit["parts"][0]
+		var anchor:=first_part.get_center()
+		body.position=Vector3(anchor.x,0,anchor.y)
 		for item in pit["parts"]:
 			var part: Rect2=item
 			xs.append(part.position.x)
@@ -459,7 +463,7 @@ func road_ground() -> void:
 			zs.append(part.end.y)
 			var center:=part.get_center()
 			var depth:=float(pit["depth"])
-			var pos:=Vector3(center.x,-depth-.08,center.y)
+			var pos:=Vector3(center.x-anchor.x,-depth-.08,center.y-anchor.y)
 			var size:=Vector3(part.size.x,.16,part.size.y)
 			var shape:=BoxShape3D.new()
 			shape.size=size
@@ -565,6 +569,7 @@ func zebra_crossing(pos: Vector3) -> StaticBody3D:
 	unit.collision_layer=8
 	unit.collision_mask=0
 	unit.set_meta("nav_feature","zebra crossing")
+	unit.set_meta("train_label","zebra crossing")
 	unit.add_to_group("navigation_fixtures")
 	add_child(unit)
 	unit.position=pos
@@ -584,6 +589,7 @@ func zebra_crossing(pos: Vector3) -> StaticBody3D:
 func raised_feature(pos: Vector3, count: int) -> StaticBody3D:
 	var unit:=StaticBody3D.new()
 	unit.set_meta("nav_feature","staircase" if count>1 else "step")
+	unit.set_meta("train_label","staircase" if count>1 else "step")
 	unit.add_to_group("navigation_fixtures")
 	add_child(unit)
 	unit.position=pos
@@ -618,13 +624,18 @@ func traffic_signal(pos: Vector3, offset:=0.0) -> StaticBody3D:
 	head.size=Vector3(.33,.79,.28)
 	collider(unit,Vector3(0,2.6,0),head)
 	box(unit,Vector3(0,1.35,0),pole.size,DARK)
-	box(unit,Vector3(0,2.6,0),head.size,DARK)
+	# Head is a separate training instance; its class follows the lit state.
+	var head_node:=Node3D.new()
+	unit.add_child(head_node)
+	head_node.position=Vector3(0,2.6,0)
+	head_node.set_meta("train_label","traffic signal red")
+	box(head_node,Vector3.ZERO,head.size,DARK)
 	var lamps: Array[MeshInstance3D]=[]
 	for i in range(3):
-		var lamp:=rounded(unit,Vector3(0,2.86-i*.25,.15),Vector3(.19,.19,.065),DARK)
+		var lamp:=rounded(head_node,Vector3(0,.26-i*.25,.15),Vector3(.19,.19,.065),DARK)
 		lamp.material_override=StandardMaterial3D.new()
 		lamps.append(lamp)
-	var entry: Dictionary={"unit":unit,"lamps":lamps,"offset":offset,"state":""}
+	var entry: Dictionary={"unit":unit,"head":head_node,"lamps":lamps,"offset":offset,"state":""}
 	signal_units.append(entry)
 	_set_signal(entry,"red" if offset<7.0 else ("green" if offset<13.0 else "yellow"))
 	return unit
@@ -634,6 +645,7 @@ func _set_signal(entry: Dictionary, state: String) -> void:
 		return
 	entry["state"]=state
 	entry["unit"].set_meta("signal_state",state)
+	entry["head"].set_meta("train_label","traffic signal "+state)
 	var active_colors: Array[Color]=[Color("#ff3f38"),Color("#ffcb37"),Color("#31f77d")]
 	var names:=["red","yellow","green"]
 	for i in range(3):
