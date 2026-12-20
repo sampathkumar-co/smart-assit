@@ -140,7 +140,7 @@ func _run() -> void:
 	wait["signal_state"]="wait"
 	sim.call("_native_announce",[go])
 	var go_request:=request()
-	if go_request.get("cache_direction")!="cross_go" or float(go_request.get("expires_at",0))<=Time.get_unix_time_from_system():
+	if go_request.get("cache_direction")!="cross_forward" or float(go_request.get("expires_at",0))<=Time.get_unix_time_from_system():
 		fail("Missing pedestrian cross voice deadline")
 		return
 	sim.call("_native_write","speech-state.json",{"id":go_request["id"],"busy":true,"result":"playing"})
@@ -266,4 +266,5 @@ func _run() -> void:
 	print("Actual simulator scheduler: forecast emergency cue, serialized cancellation and normal vehicle sequencing passed")
 	_cleanup()
 	quit(0)
+
 
