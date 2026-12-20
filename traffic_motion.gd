@@ -147,17 +147,53 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 # camera visibility and learned class. Never used for real camera claims.
 # Shared traffic controller: the simulator and its predictor integrate
 # the same signal schedule, acceleration and stop line constraints.
-const SIGNAL_CYCLE:=16.0
+const SIGNAL_CYCLE:=32.0
+const PEDESTRIAN_START:=16.0
 const CAR_ACCEL:=2.5
 const CAR_BRAKE:=4.5
 const NORTH_STOP_Z:=-.15
 const SOUTH_STOP_Z:=-7.85
 
 static func signal_state(clock: float, offset: float) -> String:
-	var phase:=fposmod(clock+offset,SIGNAL_CYCLE)
+	var cycle:=fposmod(clock,SIGNAL_CYCLE)
+	if cycle>=PEDESTRIAN_START:
+		return "red"
+	var phase:=fposmod(cycle+offset,16.0)
 	# Opposing phases are eight seconds apart. A one-second all-red
 	# interval separates each amber from the next direction's green.
 	return "green" if phase>=8.0 and phase<13.0 else ("yellow" if phase>=13.0 and phase<15.0 else "red")
+
+# Dedicated pedestrian phase: both vehicle directions are held red.
+# This is a simulator instruction, not real-world crossing authorization.
+static func crossing_guidance(actors: Array, player: Node3D, clock: float, walk_speed: float) -> Dictionary:
+	var pos:=player.global_position
+	if absf(pos.z+4.0)>1.05 or absf(pos.x)<4.55 or absf(pos.x)>6.4:
+		return {}
+	var cycle:=fposmod(clock,SIGNAL_CYCLE)
+	var side:="west" if pos.x<0.0 else "east"
+	var remaining:=SIGNAL_CYCLE-cycle if cycle>=PEDESTRIAN_START else 0.0
+	# Cross to the opposite curb at the current configured walking speed.
+	# Allow 3.5 extra seconds for the spoken instruction and reaction.
+	var needed:=(absf(pos.x)+4.65)/maxf(.5,walk_speed)+3.5
+	var may_cross:=remaining>=needed and signal_state(clock,0)=="red" and signal_state(clock,8)=="red"
+	if may_cross:
+		# Check the actual scripted vehicle envelopes throughout the
+		# crossing interval, including any car clearing a previous green.
+		for item in actors:
+			var actor: Dictionary=item
+			if actor.get("kind")!="car" or not is_instance_valid(actor.get("body")):
+				continue
+			var future:=actor.duplicate()
+			for step in range(ceili(needed/.1)+1):
+				if step>0:
+					advance_road_actor(future,.1)
+				var center:=position_at_phase(future,float(future["phase"]))
+				if absf(center.z+4.0)<=3.45 and absf(center.x)<=5.5:
+					may_cross=false
+					break
+			if not may_cross:
+				break
+	return {"key":"crossing:"+side,"label":"pedestrian crossing","direction":"ahead","distance_m":maxf(.1,absf(pos.x)-4.5),"crossing_guidance":true,"nav_info":true,"road_mode":true,"on_road":false,"signal_state":"cross" if may_cross else "wait","valid_for_s":maxf(0.0,remaining-needed) if may_cross else 0.0,"remaining_s":remaining}
 
 static func position_at_phase(actor: Dictionary, phase: float) -> Vector3:
 	var start: Vector3=actor["start"]
