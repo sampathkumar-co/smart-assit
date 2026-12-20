@@ -16,6 +16,8 @@ var live_timer := 0.0
 var native_directions: Dictionary = {}
 var native_roi_cursor := 0
 var native_tracks: Dictionary = {}
+var native_nav_tracks: Dictionary = {}
+var native_nav_model:=false
 var native_history: Dictionary = {}
 var native_attempts: Dictionary = {}
 var native_current: Dictionary = {}
@@ -618,6 +620,10 @@ func _process(delta: float) -> void:
 	if web != null:
 		_refresh_voice(state)
 	status.text = str(state.get("status", "Connecting"))
+	if web==null:
+		native_nav_model=bool(state.get("navigation_model",false))
+		if not native_nav_model:
+			native_nav_tracks.clear()
 	if web == null and side_views.size()==2 and state.get("ready",false):
 		status.text += " · 240° vision"
 	if state.get("error", false):
@@ -759,6 +765,7 @@ func _native_state() -> Dictionary:
 
 func _native_clear_alerts() -> void:
 	native_tracks.clear()
+	native_nav_tracks.clear()
 	traffic_memory.clear()
 	scan_cursor=0
 	native_directions.clear()
@@ -780,6 +787,12 @@ func _native_learn_tracks(detections: Array) -> void:
 	for d in detections:
 		var id := int(d.get("collider_id",0))
 		var label_name := str(d.get("label",""))
+		if bool(d.get("navigation_yolo",false)):
+			if id!=0 and d.get("distance_m")!=null:
+				var previous_nav: Dictionary=native_nav_tracks.get(id,{})
+				if previous_nav.is_empty() or int(previous_nav.get("seen",-1))!=now or float(d.get("score",0))>float(previous_nav.get("score",0)):
+					native_nav_tracks[id]={"label":label_name,"score":float(d.get("score",0)),"seen":now}
+			continue
 		if id==0 or d.get("distance_m")==null or label_name in ["door","window"]:
 			continue
 		var previous: Dictionary = seen.get(id,{})
@@ -813,7 +826,12 @@ func _native_live_update() -> void:
 		if native_tracks.has(id):
 			native_tracks[id]["last_live"]=now
 	detections=Traffic.update(detections,traffic_memory,now,player.velocity.length(),road_mode)
-	var navigation:=NavigationFeatures.scan(player,road_mode)
+	for id in native_nav_tracks.keys():
+		var nav: Dictionary=native_nav_tracks[id]
+		var lifetime:=1500 if str(nav.get("label","")).begins_with("traffic signal ") else 3000
+		if now-int(nav.get("seen",0))>lifetime:
+			native_nav_tracks.erase(id)
+	var navigation:=NavigationFeatures.scan(player,road_mode,native_nav_tracks,native_nav_model)
 	# Prefer a confirmed fixture warning to a duplicate generic range alert.
 	for feature in navigation:
 		for i in range(detections.size()-1,-1,-1):
@@ -821,7 +839,7 @@ func _native_live_update() -> void:
 				detections.remove_at(i)
 	detections.append_array(navigation)
 	if road_mode:
-		detections.append_array(GroundHazards.scan(player))
+		detections.append_array(GroundHazards.scan(player,native_nav_tracks,native_nav_model))
 		var using_road:=GroundHazards.on_road(player)
 		for d in detections:
 			d["on_road"]=using_road
@@ -841,6 +859,8 @@ func _native_show_target(target: Dictionary) -> void:
 		return
 	var motion_text: String=" · getting closer" if bool(target.get("approaching",false)) else (" · moving away" if bool(target.get("receding",false)) else "")
 	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
+	if bool(target.get("navigation_yolo",false)):
+		motion_text+=" · YOLO"
 	if not str(target.get("signal_state","")).is_empty():
 		motion_text+=" · "+str(target["signal_state"]).to_upper()
 	result.text=risk_text+"%s  ·  %s  ·  %.1f m%s" % [target["label"],target["direction"],float(target["distance_m"]),motion_text]
