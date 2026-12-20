@@ -367,7 +367,7 @@ func pedestrian(pos: Vector3, shirt: Color, skin: Color) -> void:
 func _physics_process(delta: float) -> void:
 	_update_actors(delta)
 	if scene_kind=="road":
-		signal_clock=fposmod(signal_clock+delta,16.0)
+		signal_clock=fposmod(signal_clock+delta,TrafficController.SIGNAL_CYCLE)
 		for signal_unit in signal_units:
 			_set_signal(signal_unit,TrafficController.signal_state(signal_clock,float(signal_unit["offset"])))
 	if scene_kind != "corridor" or not is_instance_valid(walker) or not is_instance_valid(student_animation):
