@@ -19,6 +19,8 @@ var scene_kind := "corridor"
 var training_mode := false
 var moving_actors: Array[Dictionary] = []
 var stationary_actors: Array[Node3D] = []
+var signal_units: Array[Dictionary] = []
+var signal_clock:=0.0
 
 func _ready() -> void:
 	var environment := WorldEnvironment.new()
@@ -80,6 +82,8 @@ func _ready() -> void:
 	signboard(self, Vector3(0,2.61,-14.80), "SCHOOL OF ENGINEERING", Color("#f5f1df"), .005)
 	signboard(self, Vector3(0,2.13,-14.86), "NORTH WING   /   LEVEL 01", DARK, .004)
 	furniture()
+	raised_feature(Vector3(1.9,0,-2.5),1)
+	raised_feature(Vector3(-2.1,0,-11.0),4)
 	batch_static_meshes()
 	add_student()
 	pedestrian(Vector3(-1.17,0,-8.7), Color("#a25742"), Color("#7b4b39"))
@@ -361,6 +365,11 @@ func pedestrian(pos: Vector3, shirt: Color, skin: Color) -> void:
 		rounded(arm, Vector3(0,-.485,.035), Vector3(.091,.114,.097), skin)
 func _physics_process(delta: float) -> void:
 	_update_actors(delta)
+	if scene_kind=="road":
+		signal_clock=fposmod(signal_clock+delta,16.0)
+		for signal_unit in signal_units:
+			var phase:=fposmod(signal_clock+float(signal_unit["offset"]),16.0)
+			_set_signal(signal_unit,"red" if phase<7.0 else ("green" if phase<13.0 else "yellow"))
 	if scene_kind != "corridor" or not is_instance_valid(walker) or not is_instance_valid(student_animation):
 		return
 	walk_time += delta
@@ -488,8 +497,9 @@ func road() -> void:
 		box(self, Vector3(signf(x)*4.55,.08,-12), Vector3(.22,.16,48), Color("#c9c5bb"))
 	for z in range(-34,11,5):
 		box(self, Vector3(0,.031,z), Vector3(.14,.014,2.6), Color("#f2d477"))
-	for x in range(-4,5):
-		box(self, Vector3(x,.035,-4), Vector3(.52,.015,2.4), Color("#f4f3eb"))
+	zebra_crossing(Vector3(0,0,-4))
+	raised_feature(Vector3(-6.6,0,-10.5),4)
+	raised_feature(Vector3(6.0,0,-10.5),1)
 	for x in [-10.0,10.0]:
 		for z in [-27.0,-13.0,1.0]:
 			box(self, Vector3(x,3.0,z), Vector3(3.4,6,10), Color("#ded9ce"), true)
@@ -504,8 +514,6 @@ func road() -> void:
 	two_wheeler(Vector3(5.7,0,1.0),true)
 	dustbin(Vector3(-7.2,0,-5.0))
 	street_pole(Vector3(-7.5,0,3.0))
-	traffic_signal(Vector3(-4.9,0,-5.9))
-	traffic_signal(Vector3(4.9,0,-2.3))
 	pedestrian(Vector3(-5.6,0,-2.4), Color("#c18048"), Color("#a8755a"))
 	pedestrian(Vector3(5.6,0,-8.1), Color("#43679a"), Color("#79533f"))
 	pedestrian(Vector3(-.8,0,-3.4), Color("#f0c166"), Color("#9e6e50"))
@@ -550,15 +558,92 @@ func road_car(pos: Vector3, paint: Color, moving := false) -> PhysicsBody3D:
 	contact_shadow(body, Vector2(2.2,4.3))
 	return body
 
-func traffic_signal(pos: Vector3) -> void:
-	var unit := Node3D.new()
-	unit.set_meta("train_label","traffic light")
+# Markings use an isolated query layer; they are visible and ray-testable
+# without blocking the player's or vehicles' movement.
+func zebra_crossing(pos: Vector3) -> StaticBody3D:
+	var unit:=StaticBody3D.new()
+	unit.collision_layer=8
+	unit.collision_mask=0
+	unit.set_meta("nav_feature","zebra crossing")
+	unit.add_to_group("navigation_fixtures")
 	add_child(unit)
-	unit.position = pos
-	box(unit,Vector3(0,1.35,0),Vector3(.13,2.7,.13),DARK,true)
-	box(unit,Vector3(0,2.6,0),Vector3(.33,.79,.28),DARK,true)
+	unit.position=pos
+	var samples: Array[Vector3]=[]
+	for x in range(-4,5):
+		var center:=Vector3(x,.035,0)
+		var size:=Vector3(.52,.015,2.4)
+		box(unit,center,size,Color("#f4f3eb"))
+		var bounds:=BoxShape3D.new()
+		bounds.size=Vector3(.52,.035,2.4)
+		collider(unit,center,bounds)
+		for z in [-.8,0.0,.8]:
+			samples.append(center+Vector3(0,0,z))
+	unit.set_meta("nav_samples",samples)
+	return unit
+
+func raised_feature(pos: Vector3, count: int) -> StaticBody3D:
+	var unit:=StaticBody3D.new()
+	unit.set_meta("nav_feature","staircase" if count>1 else "step")
+	unit.add_to_group("navigation_fixtures")
+	add_child(unit)
+	unit.position=pos
+	var samples: Array[Vector3]=[]
+	for i in range(count):
+		var rise:=.17*float(i+1)
+		var depth:=.42 if count>1 else .65
+		var center:=Vector3(0,rise*.5,-float(i)*depth)
+		var size:=Vector3(1.2,rise,depth)
+		box(unit,center,size,Color("#998e7d"))
+		box(unit,Vector3(0,rise-.008,center.z+depth*.5-.045),Vector3(1.2,.016,.09),Color("#d7c9a5"))
+		var bounds:=BoxShape3D.new()
+		bounds.size=size
+		collider(unit,center,bounds)
+		for x in [-.38,0.0,.38]:
+			samples.append(Vector3(x,rise-.015,center.z))
+	unit.set_meta("nav_samples",samples)
+	return unit
+
+func traffic_signal(pos: Vector3, offset:=0.0) -> StaticBody3D:
+	var unit:=StaticBody3D.new()
+	unit.set_meta("train_label","traffic light")
+	unit.set_meta("nav_feature","traffic signal")
+	unit.set_meta("nav_samples",[Vector3(0,2.6,0)])
+	unit.add_to_group("navigation_fixtures")
+	add_child(unit)
+	unit.position=pos
+	var pole:=BoxShape3D.new()
+	pole.size=Vector3(.13,2.7,.13)
+	collider(unit,Vector3(0,1.35,0),pole)
+	var head:=BoxShape3D.new()
+	head.size=Vector3(.33,.79,.28)
+	collider(unit,Vector3(0,2.6,0),head)
+	box(unit,Vector3(0,1.35,0),pole.size,DARK)
+	box(unit,Vector3(0,2.6,0),head.size,DARK)
+	var lamps: Array[MeshInstance3D]=[]
 	for i in range(3):
-		rounded(unit,Vector3(0,2.86-i*.25,.15),Vector3(.19,.19,.065),[Color("#b8262c"),Color("#5e5434"),Color("#315645")][i])
+		var lamp:=rounded(unit,Vector3(0,2.86-i*.25,.15),Vector3(.19,.19,.065),DARK)
+		lamp.material_override=StandardMaterial3D.new()
+		lamps.append(lamp)
+	var entry: Dictionary={"unit":unit,"lamps":lamps,"offset":offset,"state":""}
+	signal_units.append(entry)
+	_set_signal(entry,"red" if offset<7.0 else ("green" if offset<13.0 else "yellow"))
+	return unit
+
+func _set_signal(entry: Dictionary, state: String) -> void:
+	if entry["state"]==state:
+		return
+	entry["state"]=state
+	entry["unit"].set_meta("signal_state",state)
+	var active_colors: Array[Color]=[Color("#ff3f38"),Color("#ffcb37"),Color("#31f77d")]
+	var names:=["red","yellow","green"]
+	for i in range(3):
+		var lamp: MeshInstance3D=entry["lamps"][i]
+		var surface: StandardMaterial3D=lamp.material_override
+		var lit: bool=names[i]==state
+		surface.albedo_color=active_colors[i] if lit else active_colors[i].darkened(.8)
+		surface.emission_enabled=lit
+		surface.emission=active_colors[i]
+		surface.emission_energy_multiplier=1.5
 
 func tree_at(pos: Vector3) -> void:
 	var trunk := StaticBody3D.new()
@@ -589,6 +674,8 @@ func park() -> void:
 	dustbin(Vector3(2.7,0,2.6))
 	street_pole(Vector3(-2.5,0,-9.5))
 	rail_segment(Vector3(4.0,0,-7.5))
+	raised_feature(Vector3(-1.0,0,-9.5),4)
+	raised_feature(Vector3(1.0,0,-2.2),1)
 	for x in [-11.0,11.0]:
 		box(self,Vector3(x,.35,-5),Vector3(.18,.7,32),Color("#788d64"),true)
 	for z in [-21.0,11.0]:
@@ -602,6 +689,9 @@ func _add_scene_motion() -> void:
 			add_walking_actor(Vector3(.65,0,-1.4), Vector3(.65,0,-7.4), 1.05, .25)
 			add_walking_actor(Vector3(-.65,0,-7.8), Vector3(-.65,0,-2.4), .78, .68)
 		"road":
+			# Keep stateful lamps out of static mesh batching.
+			traffic_signal(Vector3(-4.9,0,-5.9),0.0)
+			traffic_signal(Vector3(4.9,0,-2.3),8.0)
 			add_walking_actor(Vector3(-6.25,0,1.8), Vector3(-6.25,0,-15.0), 1.25, .15)
 			add_walking_actor(Vector3(5.5,0,-4.0), Vector3(-3.8,0,-4.0), 1.0, .25)
 			add_moving_car(Vector3(-2.15,0,8.0), Vector3(-2.15,0,-32.0), Color("#c74a38"), 5.5, .21)
