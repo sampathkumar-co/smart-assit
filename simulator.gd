@@ -818,7 +818,7 @@ func _native_live_update() -> void:
 	var now := Time.get_ticks_msec()
 	var road_mode := current_scene=="road"
 	if road_mode:
-		var risks:=Traffic.forecast_road_actors(campus.get("moving_actors"),player)
+		var risks:=Traffic.forecast_road_actors(campus.get("moving_actors"),player,GroundHazards.on_road(player))
 		var current_keys: Dictionary={}
 		for risk in risks:
 			current_keys[risk["key"]]=true
@@ -830,7 +830,7 @@ func _native_live_update() -> void:
 		if voice.button_pressed and not risks.is_empty():
 			_native_announce(risks)
 			return
-		if native_cancel_id<0 and not native_current.is_empty() and bool(native_current["detection"].get("simulation_forecast",false)):
+		if native_cancel_id<0 and not native_current.is_empty() and bool(native_current["detection"].get("simulation_vehicle",false)):
 			# A pending/playing forecast must not continue after risk passes.
 			_native_cancel_speech(true)
 			return
@@ -882,10 +882,14 @@ func _native_show_target(target: Dictionary) -> void:
 	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
 	if bool(target.get("navigation_yolo",false)):
 		motion_text+=" · YOLO"
+	if target.has("vehicle_speed_mps"):
+		motion_text+=" · %.0f km/h"% (float(target["vehicle_speed_mps"])*3.6)
 	if bool(target.get("simulation_forecast",false)):
 		motion_text+=" · SIM collision forecast %.1f s"%AlertPolicy.predicted_time(target)
 	elif AlertPolicy.critical_trajectory(target):
 		motion_text+=" · predicted proximity %.1f s"%AlertPolicy.predicted_time(target)
+	elif bool(target.get("simulation_vehicle",false)) and is_finite(AlertPolicy.approach_time(target)):
+		motion_text+=" · approach %.1f s"%AlertPolicy.approach_time(target)
 	if not str(target.get("signal_state","")).is_empty():
 		motion_text+=" · "+str(target["signal_state"]).to_upper()
 	result.text=risk_text+"%s  ·  %s  ·  %.1f m%s" % [target["label"],target["direction"],float(target["distance_m"]),motion_text]
@@ -936,14 +940,14 @@ func _native_announce(detections: Array) -> void:
 		# vehicle becomes closer, finish playback before selecting again.
 		# Stop/mute/reset and timeout still cancel through their own paths.
 		if AlertPolicy.moving_traffic(old):
-			if bool(old.get("simulation_forecast",false)) and current.is_empty():
+			if bool(old.get("simulation_vehicle",false)) and current.is_empty():
 				_native_cancel_speech(true)
 				return
 			var current_risk:=current if not current.is_empty() else old
 			if bool(available.get("simulation_forecast",false)) and available.get("key")==old.get("key") and not bool(old.get("simulation_forecast",false)) and not AlertPolicy.critical_trajectory(old):
 				_native_cancel_speech(true)
 				return
-			if AlertPolicy.critical_trajectory(available) and AlertPolicy.should_interrupt(available,current_risk,float(old["distance_m"]),now-int(native_current["sent"]),native_history):
+			if AlertPolicy.critical_trajectory(available) and AlertPolicy.predicted_time(available)<=1.5 and AlertPolicy.should_interrupt(available,current_risk,float(old["distance_m"]),now-int(native_current["sent"]),native_history):
 				_native_cancel_speech(true)
 				return
 			_native_heartbeat_for(old)
@@ -980,7 +984,7 @@ func _native_announce(detections: Array) -> void:
 		return
 	_native_heartbeat_for(available)
 	native_speech_id+=1
-	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase,"cache_direction":str(available.get("direction","ahead")) if bool(available.get("simulation_forecast",false)) else "", "urgent":AlertPolicy.critical_trajectory(available) or (bool(available.get("approaching",false)) and AlertPolicy.hazard_tier(available)==0)}):
+	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase,"cache_direction":str(available.get("direction","ahead")) if bool(available.get("simulation_vehicle",false)) else "", "urgent":AlertPolicy.critical_trajectory(available) or (bool(available.get("approaching",false)) and AlertPolicy.hazard_tier(available)==0)}):
 		native_attempts[key]=now
 		native_alert_caption=phrase
 		native_current={"id":native_speech_id,"sent":now,"detection":available.duplicate()}
