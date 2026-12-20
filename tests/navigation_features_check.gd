@@ -1,0 +1,104 @@
+extends SceneTree
+const Campus=preload("res://campus.gd")
+const Nav=preload("res://navigation_features.gd")
+const Policy=preload("res://alert_policy.gd")
+func _initialize() -> void:
+	call_deferred("_run")
+func check(ok: bool,message: String) -> bool:
+	if not ok:
+		push_error(message)
+		quit(1)
+	return ok
+func get_kind(items: Array,kind: String) -> Dictionary:
+	for item in items:
+		if item["label"]==kind:
+			return item
+	return {}
+func _run() -> void:
+	var world:=Node3D.new()
+	root.add_child(world)
+	var campus:=Campus.new()
+	# Use the exact production fixture builders without unrelated scenes.
+	campus.zebra_crossing(Vector3(0,0,-4))
+	campus.traffic_signal(Vector3(2.0,0,-5),0.0)
+	campus.raised_feature(Vector3(-2,0,-2),1)
+	campus.raised_feature(Vector3(0,0,-10),4)
+	for child in campus.get_children():
+		campus.remove_child(child)
+		world.add_child(child)
+	var player:=CharacterBody3D.new()
+	world.add_child(player)
+	await physics_frame
+	await physics_frame
+	var road:=Nav.scan(player,true)
+	var zebra:=get_kind(road,"zebra crossing")
+	var light:=get_kind(road,"traffic signal")
+	var step:=get_kind(road,"step")
+	if not check(not zebra.is_empty() and not light.is_empty() and not step.is_empty(),"Missing road fixture: "+str(road)):
+		return
+	if not check(light["signal_state"]=="red","Expected initial red state"):
+		return
+	campus.scene_kind="road"
+	campus._physics_process(8.0)
+	var green:=get_kind(Nav.scan(player,true),"traffic signal")
+	if not check(green.get("signal_state")=="green","Signal color did not update"):
+		return
+	var last: Dictionary=light.duplicate()
+	last["at"]=1000
+	if not check(Policy.due(green,{str(light["key"]):last},{},1800),"Changed light state not eligible"):
+		return
+	if not check(not Policy.due(light,{str(light["key"]):last},{},1800),"Signal repeated without state or interval change"):
+		return
+	# State must stay informational; green does not grant crossing permission.
+	campus._physics_process(6.0)
+	var yellow:=get_kind(Nav.scan(player,true),"traffic signal")
+	if not check(yellow.get("signal_state")=="yellow","Signal cycle did not reach yellow"):
+		return
+	var car: Dictionary={"key":"moving","label":"car","direction":"ahead","distance_m":10.0,"closing_mps":5.0,"approaching":true,"road_mode":true,"on_road":true}
+	green["on_road"]=true
+	zebra["on_road"]=true
+	if not check(Policy.choose([green,zebra,car],{},{},2000).get("key")=="moving","Navigation information overrode moving vehicle"):
+		return
+	player.position=Vector3(0,.015,-7.5)
+	await physics_frame
+	await physics_frame
+	var staircase:=get_kind(Nav.scan(player,false),"staircase")
+	if not check(not staircase.is_empty() and bool(staircase["ground_hazard"]),"Staircase was not detected outside road mode"):
+		return
+	for d in [zebra,light,green,yellow,step,staircase]:
+		for lang in ["en","te","hi"]:
+			if not check(not Policy.phrase_for(d,lang,{}).is_empty(),"Missing navigation phrase "+lang):
+				return
+	# A solid object blocks the actual ray, not just the label.
+	player.position=Vector3.ZERO
+	var wall:=StaticBody3D.new()
+	world.add_child(wall)
+	wall.position=Vector3(2,1.5,-2.5)
+	var collision:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(3.5,3.5,.2)
+	collision.shape=shape
+	wall.add_child(collision)
+	await physics_frame
+	await physics_frame
+	if not check(get_kind(Nav.scan(player,true),"traffic signal").is_empty(),"Signal was announced through a wall"):
+		return
+	campus.free()
+	world.queue_free()
+	await process_frame
+	var full_road:=Campus.new()
+	full_road.scene_kind="road"
+	root.add_child(full_road)
+	await process_frame
+	await physics_frame
+	if not check(full_road.signal_units.size()==2 and is_instance_valid(full_road.signal_units[0]["lamps"][0]),"Stateful lamps lost during static batching"):
+		return
+	var full_player:=CharacterBody3D.new()
+	full_road.add_child(full_player)
+	full_player.position=Vector3(-4.0,.015,-.9)
+	await physics_frame
+	await physics_frame
+	if not check(not get_kind(Nav.scan(full_player,true),"zebra crossing").is_empty(),"Full road crossing not visible from near approach"):
+		return
+	print("Zebra crossing, red/green/yellow cycle, step, stairs, occlusion, language, full road and priority checks passed")
+	quit(0)
