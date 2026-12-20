@@ -23,7 +23,7 @@ trained=YOLO(str(best))
 metrics=trained.val(data=a.data,split="test",imgsz=416,device=a.device,workers=2,plots=True,project=str(root),name="holdout")
 result={"scope":"synthetic simulator only; held-out camera/lighting seeds, shared asset library",
         "map50":float(metrics.box.map50),"map50_95":float(metrics.box.map),
-        "per_class":{}}
+        "classes":classes,"per_class":{}}
 for idx,cls in enumerate(classes):
     match=np.where(metrics.box.ap_class_index==idx)[0]
     result["per_class"][cls]={"ap50":float(metrics.box.ap50[match[0]]) if len(match) else 0.0,
@@ -40,7 +40,7 @@ if result["accepted"]:
     assert 4+len(classes) in sess.get_outputs()[0].shape
     deployment=root/"deployment"
     deployment.mkdir(exist_ok=True)
-    shutil.copyfile(exported,deployment/"campus-yolov8n.onnx")
-    shutil.copyfile(root/"holdout-metrics.json",deployment/"holdout-metrics.json")
+    shutil.copyfile(exported,deployment/"campus-navigation-yolov8n.onnx")
+    shutil.copyfile(root/"holdout-metrics.json",deployment/"navigation-holdout-metrics.json")
 else:
     print("Holdout gate FAILED: checkpoint retained for research; no deployment artifact.")
