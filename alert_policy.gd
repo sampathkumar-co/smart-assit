@@ -17,9 +17,18 @@ static func nearest(candidates: Array) -> Dictionary:
 	return best
 
 
+static func predicted_time(d: Dictionary) -> float:
+	var t:=float(d.get("predicted_contact_s",999.0))
+	return t if is_finite(t) and t>=0.0 and t<=6.0 else INF
+
+static func critical_trajectory(d: Dictionary) -> bool:
+	return bool(d.get("road_mode",false)) and bool(d.get("on_road",true)) and predicted_time(d)<=4.0
+
 # Time until the observed surface would be one metre away if the current
 # radial closing rate continued. This is NOT a predicted collision.
 static func approach_time(d: Dictionary) -> float:
+	if is_finite(predicted_time(d)):
+		return predicted_time(d)
 	if not bool(d.get("approaching",false)) or bool(d.get("receding",false)):
 		return INF
 	var distance:=float(d.get("distance_m",INF))
@@ -42,6 +51,8 @@ static func hazard_tier(d: Dictionary) -> int:
 		return 99
 	var name:=str(d.get("label",""))
 	var ahead:=str(d.get("direction",""))=="ahead"
+	if critical_trajectory(d):
+		return 0
 	if bool(d.get("ground_hazard",false)):
 		return 0 if ahead and distance<=1.4 else (1 if distance<=3.5 else 99)
 	if bool(d.get("nav_info",false)):
@@ -70,6 +81,8 @@ static func moving_traffic(d: Dictionary) -> bool:
 	if not is_finite(distance) or distance<=0.0:
 		return false
 	var name:=str(d.get("label",""))
+	if is_finite(predicted_time(d)):
+		return true
 	if name in VEHICLES:
 		return (bool(d.get("approaching",false)) and distance<=30.0) or (bool(d.get("receding",false)) and distance<=4.5)
 	return name=="unidentified obstacle" and bool(d.get("approaching",false)) and distance<=30.0
@@ -80,6 +93,10 @@ static func traffic_priority(candidates: Array) -> Dictionary:
 		var d: Dictionary=item
 		if best.is_empty():
 			best=d
+			continue
+		if critical_trajectory(d)!=critical_trajectory(best):
+			if critical_trajectory(d):
+				best=d
 			continue
 		var t:=approach_time(d)
 		var best_t:=approach_time(best)
@@ -109,6 +126,8 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 	if now-int(attempts.get(key,-10000))<550:
 		return false
 	if last.is_empty():
+		return true
+	if critical_trajectory(d) and not critical_trajectory(last):
 		return true
 	if bool(d.get("nav_info",false)):
 		return str(d.get("signal_state",""))!=str(last.get("signal_state","")) or now-int(last.get("at",-10000))>=15000
@@ -149,6 +168,14 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 			moving.append(d)
 		elif bool(d.get("road_mode",false)) and hazard_tier(d)==0 and due(d,history,attempts,now):
 			immediate.append(d)
+	# A predicted moving-body contact is more urgent than a generic
+	# proximity observation.
+	var critical: Array=[]
+	for d in moving:
+		if critical_trajectory(d):
+			critical.append(d)
+	if not critical.is_empty():
+		return traffic_priority(critical).duplicate()
 	# Keep an imminent non-traffic hazard first if no phrase is playing.
 	if not immediate.is_empty():
 		return nearest(immediate).duplicate()
@@ -193,7 +220,14 @@ static func opposite_sides(a: String,b: String) -> bool:
 	return (a=="left" and b=="right") or (a=="right" and b=="left")
 
 static func should_interrupt(next: Dictionary, old: Dictionary, _old_distance: float, elapsed: int, _history: Dictionary) -> bool:
-	if next.is_empty() or moving_traffic(old):
+	if next.is_empty():
+		return false
+	# Emergency exception to committed traffic sentences: stop and reap
+	# a different warning if measured motion forecasts a much earlier contact.
+	if critical_trajectory(next) and next.get("key")!=old.get("key"):
+		if not critical_trajectory(old) or predicted_time(next)+.6<predicted_time(old):
+			return true
+	if moving_traffic(old):
 		return false
 	var next_tier:=hazard_tier(next)
 	var old_tier:=hazard_tier(old)
@@ -213,6 +247,24 @@ static func should_interrupt(next: Dictionary, old: Dictionary, _old_distance: f
 	# Avoid two equally urgent hazards endlessly interrupting each other.
 	return elapsed>=1000 and hazard_score(next)+1.0<hazard_score(old)
 
+# Emergency sentences are short and do not include stale distance numbers.
+static func urgent_road_phrase(d: Dictionary, lang: String) -> String:
+	var side:=str(d.get("direction","ahead"))
+	var vehicle:=str(d.get("label","")) in VEHICLES
+	var moving:=bool(d.get("approaching",false)) or is_finite(predicted_time(d))
+	var caution:=critical_trajectory(d) or hazard_tier(d)==0
+	match lang:
+		"te":
+			var where: String={"ahead":"ముందు","behind":"వెనుక","left":"ఎడమవైపు","right":"కుడివైపు"}.get(side,"ముందు")
+			return ("జాగ్రత్త! " if caution else "")+where+" "+("వాహనం" if vehicle else "అడ్డంకి")+(" దగ్గరవుతోంది." if moving else ".")
+		"hi":
+			var where: String={"ahead":"आगे","behind":"पीछे","left":"बाईं ओर","right":"दाईं ओर"}.get(side,"आगे")
+			return ("सावधान! " if caution else "")+where+" "+("वाहन" if vehicle else "बाधा")+(" पास आ रही है।" if moving else "।")
+		_:
+			var name: String=str(d.get("label","")).capitalize() if vehicle else "Obstacle"
+			var where: String=" behind you" if side=="behind" else (" ahead" if side=="ahead" else " on your "+side)
+			return ("Caution. " if caution else "")+name+where+(", getting closer." if moving else ".")
+
 # Clear, compact road speech. Side indicates measured location, not trajectory.
 static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> String:
 	var name:=str(d.get("label",""))
@@ -229,6 +281,8 @@ static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> S
 				return "सावधान! "+str(words[2]) + (" आगे" if side=="ahead" else (" बाईं ओर" if side=="left" else " दाईं ओर"))+", "+amount+" मीटर।"
 			_:
 				return "Caution. "+str(words[0])+(" ahead" if side=="ahead" else " on your "+side)+", "+amount+" meters."
+	if critical_trajectory(d) or side=="behind":
+		return urgent_road_phrase(d,lang)
 	var urgent:=hazard_tier(d)==0
 	var approaching:=bool(d.get("approaching",false))
 	var digits:=str(roundi(distance)) if distance>=3.0 else "%.1f"%distance
