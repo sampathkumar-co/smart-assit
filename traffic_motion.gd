@@ -141,3 +141,49 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 			if not enabled or samples.is_empty() or now-int(samples[-1]["at"])>max_gap:
 				memory.erase(key)
 	return result
+
+
+# Simulation-only safety channel: exact scripted actor route, independent of
+# camera visibility and learned class. Never used for real camera claims.
+static func route_position(actor: Dictionary, future: float) -> Vector3:
+	var start: Vector3=actor["start"]
+	var finish: Vector3=actor["end"]
+	var length:=start.distance_to(finish)
+	var phase:=fposmod(float(actor["phase"])+future*float(actor["speed"])/maxf(length,.01),2.0)
+	return start.lerp(finish,phase if phase<=1.0 else 2.0-phase)
+
+static func forecast_road_actors(actors: Array, player: CharacterBody3D) -> Array:
+	var risks: Array=[]
+	var origin:=player.global_position
+	var velocity:=player.velocity
+	for actor in actors:
+		if actor.get("kind")!="car" or not is_instance_valid(actor.get("body")):
+			continue
+		var car: PhysicsBody3D=actor["body"]
+		var now_pos:=route_position(actor,0.0)
+		var relative:=now_pos-origin
+		var axis: Vector3=(actor["end"]-actor["start"]).normalized()
+		var cross:=Vector3(-axis.z,0,axis.x)
+		# Road car collider is 1.86 by 4.0 m, player radius .27 m.
+		# Extra .25 m margin forecasts before actual contact.
+		var contact:=INF
+		for step in range(121):
+			var t:=float(step)*.05
+			var offset:=route_position(actor,t)-(origin+velocity*t)
+			if absf(offset.dot(axis))<=2.52 and absf(offset.dot(cross))<=1.45:
+				contact=t
+				break
+		if not is_finite(contact):
+			continue
+		# A car already inside the envelope can still be a fresh immediate
+		# danger; don't warn a car moving away from an existing overlap.
+		if contact==0.0:
+			var next:=route_position(actor,.15)-(origin+velocity*.15)
+			if absf(next.dot(axis))>absf(relative.dot(axis))+.05 and absf(next.dot(cross))>=absf(relative.dot(cross))-.05:
+				continue
+		var local:=player.global_basis.inverse()*relative
+		var side: String="ahead" if local.z<=-absf(local.x) else ("behind" if local.z>=absf(local.x) else ("left" if local.x<0 else "right"))
+		var id:=car.get_rid().get_id()
+		var range_m:=maxf(.05,Vector2(maxf(0,absf(relative.dot(axis))-2.0),maxf(0,absf(relative.dot(cross))-.93)).length())
+		risks.append({"key":str(id),"collider_id":id,"label":"car","direction":side,"distance_m":range_m,"closing_mps":float(actor["speed"]),"approaching":true,"road_mode":true,"on_road":true,"predicted_contact_s":contact,"simulation_forecast":true})
+	return risks
