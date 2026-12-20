@@ -127,8 +127,8 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 		return false
 	if last.is_empty():
 		return true
-	if bool(d.get("simulation_forecast",false)) and bool(last.get("simulation_forecast",false)):
-		return false
+	if bool(d.get("simulation_vehicle",false)) and bool(last.get("simulation_vehicle",false)):
+		return critical_trajectory(d) and not critical_trajectory(last)
 	if critical_trajectory(d) and not critical_trajectory(last):
 		return true
 	if bool(d.get("nav_info",false)):
@@ -283,14 +283,14 @@ static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> S
 				return "सावधान! "+str(words[2]) + (" आगे" if side=="ahead" else (" बाईं ओर" if side=="left" else " दाईं ओर"))+", "+amount+" मीटर।"
 			_:
 				return "Caution. "+str(words[0])+(" ahead" if side=="ahead" else " on your "+side)+", "+amount+" meters."
-	if bool(d.get("simulation_forecast",false)):
+	if bool(d.get("simulation_vehicle",false)):
 		match lang:
 			"te":
-				return {"ahead":"జాగ్రత్త! ముందు కారు.","behind":"జాగ్రత్త! వెనుక కారు.","left":"జాగ్రత్త! ఎడమవైపు కారు.","right":"జాగ్రత్త! కుడివైపు కారు."}.get(side,"జాగ్రత్త! కారు.")
+				return {"ahead":"జాగ్రత్త! ముందు కారు వస్తోంది.","behind":"జాగ్రత్త! వెనుక కారు వస్తోంది.","left":"జాగ్రత్త! ఎడమవైపు కారు వస్తోంది.","right":"జాగ్రత్త! కుడివైపు కారు వస్తోంది."}.get(side,"జాగ్రత్త! కారు.")
 			"hi":
-				return {"ahead":"सावधान! आगे कार।","behind":"सावधान! पीछे कार।","left":"सावधान! बाईं ओर कार।","right":"सावधान! दाईं ओर कार।"}.get(side,"सावधान! कार।")
+				return {"ahead":"सावधान! आगे कार आ रही है।","behind":"सावधान! पीछे कार आ रही है।","left":"सावधान! बाईं ओर कार आ रही है।","right":"सावधान! दाईं ओर कार आ रही है।"}.get(side,"सावधान! कार।")
 			_:
-				return {"ahead":"Caution! Car ahead.","behind":"Caution! Car behind.","left":"Caution! Car left.","right":"Caution! Car right."}.get(side,"Caution! Car.")
+				return {"ahead":"Caution! Car approaching ahead.","behind":"Caution! Car approaching from behind.","left":"Caution! Car approaching from the left.","right":"Caution! Car approaching from the right."}.get(side,"Caution! Car.")
 	if critical_trajectory(d) or side=="behind":
 		return urgent_road_phrase(d,lang)
 	var urgent:=hazard_tier(d)==0
