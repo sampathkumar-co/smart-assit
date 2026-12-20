@@ -49,3 +49,16 @@ with TemporaryDirectory() as temp:
     assert boxes and boxes[0]["label"]=="chair",boxes
     assert abs((boxes[0]["box"][0]+boxes[0]["box"][2])/2-.5)<.01,boxes
 print("Localized ROI inference coordinate remap passed")
+
+from native_detector import LEGACY_CAMPUS_LABELS,NAVIGATION_LABELS
+assert len(LEGACY_CAMPUS_LABELS)==20 and len(CAMPUS_LABELS)==29 and len(NAVIGATION_LABELS)==9
+for label in sorted(NAVIGATION_LABELS):
+    raw=np.zeros((1,4+len(CAMPUS_LABELS),1),dtype=np.float32)
+    raw[0,:4,0]=[208,208,90,100]
+    raw[0,4+CAMPUS_LABELS.index(label),0]=.9
+    preds=decode(raw,416,416,1,0,0,CAMPUS_LABELS,.25)
+    assert len(preds)==1 and preds[0]["label"]==label,label
+legacy=np.zeros((1,4+len(LEGACY_CAMPUS_LABELS),1),dtype=np.float32)
+legacy[0,:4,0]=[208,208,80,80]; legacy[0,4,0]=.9
+assert decode(legacy,416,416,1,0,0,LEGACY_CAMPUS_LABELS,.25)[0]["label"]=="person"
+print("29-class decoding and legacy 20-class compatibility passed")
