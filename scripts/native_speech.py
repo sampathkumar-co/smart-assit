@@ -102,9 +102,9 @@ def command_for(req, voices):
             json.dumps(req,ensure_ascii=False),json.dumps(voices)]
 
 ROAD_WARNINGS={
-    "en":{"ahead":"Caution! Car approaching ahead.","behind":"Caution! Car approaching from behind.","left":"Caution! Car approaching from the left.","right":"Caution! Car approaching from the right."},
-    "te":{"ahead":"జాగ్రత్త! ముందు కారు వస్తోంది.","behind":"జాగ్రత్త! వెనుక కారు వస్తోంది.","left":"జాగ్రత్త! ఎడమవైపు కారు వస్తోంది.","right":"జాగ్రత్త! కుడివైపు కారు వస్తోంది."},
-    "hi":{"ahead":"सावधान! आगे कार आ रही है।","behind":"सावधान! पीछे कार आ रही है।","left":"सावधान! बाईं ओर कार आ रही है।","right":"सावधान! दाईं ओर कार आ रही है।"},
+    "en":{"cross_wait":"Wait. Do not cross the road.","cross_go":"Pedestrian phase. Cross at the zebra crossing.","ahead":"Caution! Car approaching ahead.","behind":"Caution! Car approaching from behind.","left":"Caution! Car approaching from the left.","right":"Caution! Car approaching from the right."},
+    "te":{"cross_wait":"ఆగండి. రోడ్డు దాటవద్దు.","cross_go":"పాదచారుల సమయం. జీబ్రా క్రాసింగ్ దాటండి.","ahead":"జాగ్రత్త! ముందు కారు వస్తోంది.","behind":"జాగ్రత్త! వెనుక కారు వస్తోంది.","left":"జాగ్రత్త! ఎడమవైపు కారు వస్తోంది.","right":"జాగ్రత్త! కుడివైపు కారు వస్తోంది."},
+    "hi":{"cross_wait":"रुकिए। सड़क पार न करें।","cross_go":"पैदल यात्री का समय। ज़ेब्रा क्रॉसिंग से पार करें।","ahead":"सावधान! आगे कार आ रही है।","behind":"सावधान! पीछे कार आ रही है।","left":"सावधान! बाईं ओर कार आ रही है।","right":"सावधान! दाईं ओर कार आ रही है।"},
 }
 
 def warm_road_cache(folder, voices, code, stop_event):
@@ -146,6 +146,10 @@ def cached_road_request(folder, req):
 
 def play_request(req, voices):
     code=req["language"]
+    def expired():
+        return time.time()>=float(req.get("expires_at",float("inf")))
+    if expired():
+        return 1
     with tempfile.TemporaryDirectory(prefix="smart-assit-voice-") as folder:
         inherited=tuple(int(v) for v in os.environ.get("SMART_ASSIT_AUDIO_FD","").split(",") if v.isdigit())
         if req.get("cached_audio"):
@@ -161,6 +165,8 @@ def play_request(req, voices):
             from gtts import gTTS
             audio=Path(folder)/"speech.mp3"
             gTTS(req["text"],lang=code,timeout=8).save(str(audio))
+        if expired():
+            return 1
         playback=["/usr/bin/afplay"]
         if code=="te" and audio.suffix==".mp3":
             playback+=["-r","1.15"]
