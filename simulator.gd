@@ -12,6 +12,7 @@ var side_preview: Dictionary = {}
 var scan_cursor := 0
 var capture_sector := 0
 var traffic_memory: Dictionary = {}
+var forecast_encounters: Dictionary = {}
 var live_timer := 0.0
 var native_directions: Dictionary = {}
 var native_roi_cursor := 0
@@ -734,7 +735,7 @@ func _start_native() -> bool:
 	if phrases is Dictionary:
 		native_phrases = phrases
 	native_started_at = Time.get_ticks_msec()
-	native_pid = OS.create_process(python, PackedStringArray([worker,native_folder]))
+	native_pid = OS.create_process(python, PackedStringArray([worker,native_folder,selected_language]))
 	if native_pid < 0:
 		status.text = "Native AI worker could not start."
 		return false
@@ -768,6 +769,7 @@ func _native_clear_alerts() -> void:
 	native_tracks.clear()
 	native_nav_tracks.clear()
 	traffic_memory.clear()
+	forecast_encounters.clear()
 	scan_cursor=0
 	native_directions.clear()
 	native_history.clear()
@@ -815,6 +817,23 @@ func _native_live_update() -> void:
 		return
 	var now := Time.get_ticks_msec()
 	var road_mode := current_scene=="road"
+	if road_mode:
+		var risks:=Traffic.forecast_road_actors(campus.get("moving_actors"),player)
+		var current_keys: Dictionary={}
+		for risk in risks:
+			current_keys[risk["key"]]=true
+		for key in forecast_encounters:
+			if not current_keys.has(key):
+				native_history.erase(key)
+				native_attempts.erase(key)
+		forecast_encounters=current_keys
+		if voice.button_pressed and not risks.is_empty():
+			_native_announce(risks)
+			return
+		if native_cancel_id<0 and not native_current.is_empty() and bool(native_current["detection"].get("simulation_forecast",false)):
+			# A pending/playing forecast must not continue after risk passes.
+			_native_cancel_speech(true)
+			return
 	var continuity_ms:=1000 if road_mode else 400
 	for id in native_tracks.keys():
 		if now-int(native_tracks[id].get("seen",0))>15000 or now-int(native_tracks[id].get("last_live",0))>continuity_ms:
@@ -863,7 +882,9 @@ func _native_show_target(target: Dictionary) -> void:
 	var risk_text: String="PRIORITY · " if AlertPolicy.hazard_tier(target)!=99 else ""
 	if bool(target.get("navigation_yolo",false)):
 		motion_text+=" · YOLO"
-	if AlertPolicy.critical_trajectory(target):
+	if bool(target.get("simulation_forecast",false)):
+		motion_text+=" · SIM collision forecast %.1f s"%AlertPolicy.predicted_time(target)
+	elif AlertPolicy.critical_trajectory(target):
 		motion_text+=" · predicted proximity %.1f s"%AlertPolicy.predicted_time(target)
 	if not str(target.get("signal_state","")).is_empty():
 		motion_text+=" · "+str(target["signal_state"]).to_upper()
@@ -902,6 +923,8 @@ func _native_announce(detections: Array) -> void:
 			_native_cancel_speech()
 			return
 	var available:=AlertPolicy.choose(detections,native_history,native_attempts,now)
+	if native_current.is_empty() and bool(available.get("simulation_forecast",false)) and native_quiet_until>now+120:
+		native_quiet_until=now+120
 	if not native_current.is_empty():
 		var old: Dictionary=native_current["detection"]
 		var current: Dictionary={}
@@ -913,12 +936,18 @@ func _native_announce(detections: Array) -> void:
 		# vehicle becomes closer, finish playback before selecting again.
 		# Stop/mute/reset and timeout still cancel through their own paths.
 		if AlertPolicy.moving_traffic(old):
+			if bool(old.get("simulation_forecast",false)) and current.is_empty():
+				_native_cancel_speech(true)
+				return
 			var current_risk:=current if not current.is_empty() else old
+			if bool(available.get("simulation_forecast",false)) and available.get("key")==old.get("key") and not bool(old.get("simulation_forecast",false)) and not AlertPolicy.critical_trajectory(old):
+				_native_cancel_speech(true)
+				return
 			if AlertPolicy.critical_trajectory(available) and AlertPolicy.should_interrupt(available,current_risk,float(old["distance_m"]),now-int(native_current["sent"]),native_history):
 				_native_cancel_speech(true)
 				return
 			_native_heartbeat_for(old)
-			_native_show_target(old)
+			_native_show_target(current_risk)
 			return
 		var elapsed:=now-int(native_current["sent"])
 		# A small visibility gap is normal during movement; do not chop a
@@ -951,7 +980,7 @@ func _native_announce(detections: Array) -> void:
 		return
 	_native_heartbeat_for(available)
 	native_speech_id+=1
-	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase,"urgent":AlertPolicy.critical_trajectory(available) or (bool(available.get("approaching",false)) and AlertPolicy.hazard_tier(available)==0)}):
+	if _native_write("speech.json",{"id":native_speech_id,"key":key,"language":selected_language,"text":phrase,"cache_direction":str(available.get("direction","ahead")) if bool(available.get("simulation_forecast",false)) else "", "urgent":AlertPolicy.critical_trajectory(available) or (bool(available.get("approaching",false)) and AlertPolicy.hazard_tier(available)==0)}):
 		native_attempts[key]=now
 		native_alert_caption=phrase
 		native_current={"id":native_speech_id,"sent":now,"detection":available.duplicate()}
@@ -1036,3 +1065,4 @@ func _build_side_previews() -> void:
 		preview.texture=side_views[side]["view"].get_texture()
 		stack.add_child(preview)
 		side_preview[side]=preview
+
