@@ -68,6 +68,29 @@ func _run() -> void:
 	if third.get("key")!="bin":
 		fail("Nearest ordinary follow-up missing: "+str(third))
 		return
-	print("Actual simulator scheduler: shortest approach time -> complete acknowledgment -> quiet interval -> next moving vehicle -> nearest ordinary obstacle")
+	# A new approaching vehicle can replace ordinary speech well before
+	# imminent proximity, but must wait for cancellation acknowledgement.
+	var early: Dictionary={"key":"early","label":"car","direction":"left","distance_m":19.0,"closing_mps":5.0,"approaching":true,"road_mode":true,"on_road":true}
+	sim.call("_native_write","speech-state.json",{"id":third["id"],"busy":true,"result":"playing"})
+	sim.call("_native_announce",[bin,early])
+	var cancel:=request()
+	if cancel.get("text","not-empty")!="" or int(cancel.get("id",-1))==int(third["id"]):
+		fail("Earlier approaching alert did not request serialized cancellation")
+		return
+	sim.call("_native_announce",[bin,early])
+	if int(request().get("id",-1))!=int(cancel["id"]):
+		fail("Replacement started before cancellation acknowledgment")
+		return
+	sim.call("_native_write","speech-state.json",{"id":cancel["id"],"busy":false,"result":"cancelled"})
+	sim.call("_native_announce",[bin,early])
+	if int(request().get("id",-1))!=int(cancel["id"]):
+		fail("Replacement skipped quiet interval")
+		return
+	await create_timer(.65).timeout
+	sim.call("_native_announce",[bin,early])
+	if request().get("key")!="early":
+		fail("Earlier warning was not submitted after cancellation")
+		return
+	print("Actual simulator scheduler: early approach warning, serialized cancellation, committed vehicle phrases and quiet interval passed")
 	_cleanup()
 	quit(0)
