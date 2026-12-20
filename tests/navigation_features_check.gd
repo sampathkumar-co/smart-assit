@@ -187,6 +187,18 @@ func _run() -> void:
 		full_road._place_actor(actor,0)
 	for curb_x in [-5.1,5.1]:
 		full_player.position=Vector3(curb_x,.015,-4)
+		full_player.rotation.y=0.0
+		var align:=Traffic.crossing_guidance(cars,full_player,16.2,1.35)
+		if not check(align.get("signal_state")=="align" and align.get("direction")==("right" if curb_x<0 else "left"),"Incorrect curb direction or premature forward cue: "+str(align)):
+			return
+		full_player.rotation.y=PI*.5 if curb_x<0 else -PI*.5
+		var reverse:=Traffic.crossing_guidance(cars,full_player,16.2,1.35)
+		if not check(reverse.get("signal_state")=="align" and reverse.get("direction")=="behind","Facing away should require turning around"):
+			return
+		full_player.rotation.y=(-PI*.5 if curb_x<0 else PI*.5)+.15
+		if not check(Traffic.crossing_guidance(cars,full_player,16.2,1.35).get("signal_state")=="align","Misaligned path must not produce forward instruction"):
+			return
+		full_player.rotation.y=-PI*.5 if curb_x<0 else PI*.5
 		var wait:=Traffic.crossing_guidance(cars,full_player,8.0,1.35)
 		var clearance_wait:=Traffic.crossing_guidance(cars,full_player,15.5,1.35)
 		var go:=Traffic.crossing_guidance(cars,full_player,16.2,1.35)
@@ -208,9 +220,28 @@ func _run() -> void:
 	if not check(Traffic.crossing_guidance(cars,full_player,16.2,1.35).get("signal_state")=="wait","Crossing cue allowed while vehicle occupies zebra"):
 		return
 	full_player.position.z=-8.0
-	if not check(Traffic.crossing_guidance(cars,full_player,16.2,1.35).is_empty(),"Crossing cue allowed away from marked crossing"):
+	full_player.rotation.y=0.0
+	var locate:=Traffic.crossing_guidance(cars,full_player,16.2,1.35)
+	if not check(locate.get("signal_state")=="locate" and locate.get("direction")=="behind","Wrong footpath crossing direction: "+str(locate)):
 		return
+	full_player.position.z=0.0
+	locate=Traffic.crossing_guidance(cars,full_player,16.2,1.35)
+	if not check(locate.get("signal_state")=="locate" and locate.get("direction")=="ahead","Wrong ahead crossing direction"):
+		return
+	full_player.rotation.y=PI*.5
+	locate=Traffic.crossing_guidance(cars,full_player,16.2,1.35)
+	if not check(locate.get("direction")=="right","Wrong right crossing direction: "+str(locate)):
+		return
+	full_player.rotation.y=-PI*.5
+	locate=Traffic.crossing_guidance(cars,full_player,16.2,1.35)
+	if not check(locate.get("direction")=="left","Wrong left crossing direction: "+str(locate)):
+		return
+	full_player.position.z=-20.0
+	if not check(Traffic.crossing_guidance(cars,full_player,16.2,1.35).is_empty(),"Crossing cue outside guidance range"):
+		return
+	print("Directional zebra: ahead, left, right, behind and alignment passed")
 	print("Pedestrian phase: both curbs, wait/cross, blocked crossing and late phase passed")
 	print("Zebra crossing, red/green/yellow cycle, step, stairs, occlusion, language, full road and priority checks passed")
 	quit(0)
+
 
