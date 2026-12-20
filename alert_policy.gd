@@ -134,8 +134,13 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 		return nearest(eligible).duplicate()
 	var moving: Array=[]
 	var immediate: Array=[]
+	var unresolved_vehicle:=false
 	for item in candidates:
 		var d: Dictionary=item
+		# Do not start a low-priority phrase merely because the first few
+		# samples have not established a visible vehicle's motion.
+		if bool(d.get("road_mode",false)) and bool(d.get("on_road",true)) and str(d.get("label","")) in VEHICLES and bool(d.get("motion_pending",false)):
+			unresolved_vehicle=true
 		if moving_traffic(d) and due(d,history,attempts,now):
 			moving.append(d)
 		elif bool(d.get("road_mode",false)) and hazard_tier(d)==0 and due(d,history,attempts,now):
@@ -147,7 +152,11 @@ static func choose(candidates: Array, history: Dictionary, attempts: Dictionary,
 	# by range or whether a warning has previously completed. The due()
 	# cooldown still prevents unnecessary repeats.
 	if not moving.is_empty():
-		return traffic_priority(moving).duplicate()
+		var ranked:=traffic_priority(moving)
+		if is_finite(approach_time(ranked)) or not unresolved_vehicle:
+			return ranked.duplicate()
+	if unresolved_vehicle:
+		return {}
 	var hazards: Array=[]
 	for item in candidates:
 		var d: Dictionary=item
