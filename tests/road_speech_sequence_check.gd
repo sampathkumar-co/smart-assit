@@ -129,6 +129,37 @@ func _run() -> void:
 	if request().get("key")!="rear" or not bool(request().get("urgent",false)):
 		fail("Urgent rear warning failed to start after cancellation")
 		return
+	# Pedestrian instructions use the same acknowledged speech owner.
+	sim.set("native_current",{})
+	sim.set("native_history",{})
+	sim.set("native_attempts",{})
+	sim.set("native_cancel_id",-1)
+	sim.set("native_quiet_until",0)
+	var go: Dictionary={"key":"crossing:west","label":"pedestrian crossing","direction":"ahead","distance_m":.6,"crossing_guidance":true,"signal_state":"cross","nav_info":true,"road_mode":true,"on_road":false,"valid_for_s":3.0}
+	var wait:=go.duplicate()
+	wait["signal_state"]="wait"
+	sim.call("_native_announce",[go])
+	var go_request:=request()
+	if go_request.get("cache_direction")!="cross_go" or float(go_request.get("expires_at",0))<=Time.get_unix_time_from_system():
+		fail("Missing pedestrian cross voice deadline")
+		return
+	sim.call("_native_write","speech-state.json",{"id":go_request["id"],"busy":true,"result":"playing"})
+	sim.call("_native_announce",[wait])
+	var crossing_cancel:=request()
+	if crossing_cancel.get("text","not-empty")!="":
+		fail("Obsolete crossing permission was not cancelled")
+		return
+	sim.call("_native_announce",[wait])
+	if request().get("id")!=crossing_cancel.get("id"):
+		fail("Wait warning overlapped old crossing instruction")
+		return
+	sim.call("_native_write","speech-state.json",{"id":crossing_cancel["id"],"busy":false,"result":"cancelled"})
+	sim.call("_native_announce",[wait])
+	await create_timer(.65).timeout
+	sim.call("_native_announce",[wait])
+	if request().get("cache_direction")!="cross_wait":
+		fail("Wait warning did not follow cancelled crossing instruction")
+		return
 	# Exercise actual production moving cars, not hand-crafted risk dictionaries.
 	var campus:=Campus.new()
 	campus.scene_kind="road"
