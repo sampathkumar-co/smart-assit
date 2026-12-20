@@ -165,12 +165,41 @@ static func signal_state(clock: float, offset: float) -> String:
 
 # Dedicated pedestrian phase: both vehicle directions are held red.
 # This is a simulator instruction, not real-world crossing authorization.
+static func crossing_direction(player: Node3D, target: Vector3, precise:=false) -> String:
+	var local:=player.global_basis.inverse()*(target-player.global_position)
+	var angle:=atan2(local.x,-local.z)
+	if absf(angle)>=deg_to_rad(150.0):
+		return "behind"
+	if not precise and absf(angle)<=deg_to_rad(30.0):
+		return "ahead"
+	return "right" if angle>0.0 else "left"
+
 static func crossing_guidance(actors: Array, player: Node3D, clock: float, walk_speed: float) -> Dictionary:
 	var pos:=player.global_position
-	if absf(pos.z+4.0)>1.05 or absf(pos.x)<4.55 or absf(pos.x)>6.4:
+	# Locate the closest entrance from the current footpath.
+	if absf(pos.z+4.0)>12.0 or absf(pos.x)<4.55 or absf(pos.x)>7.85:
 		return {}
-	var cycle:=fposmod(clock,SIGNAL_CYCLE)
 	var side:="west" if pos.x<0.0 else "east"
+	var entrance:=Vector3(signf(pos.x)*5.0,pos.y,-4.0)
+	var distance:=Vector2(entrance.x-pos.x,entrance.z-pos.z).length()
+	var base: Dictionary={"key":"crossing:"+side,"label":"pedestrian crossing","direction":"ahead","distance_m":maxf(.1,distance),"crossing_guidance":true,"nav_info":true,"road_mode":true,"on_road":false,"signal_state":"locate","valid_for_s":0.0,"remaining_s":0.0}
+	if absf(pos.z+4.0)>.75 or absf(pos.x)>5.45:
+		base["direction"]=crossing_direction(player,entrance)
+		return base
+	var opposite:=Vector3(-signf(pos.x)*4.65,pos.y,-4.0)
+	var forward: Vector3=-player.global_basis.z
+	forward.y=0.0
+	forward=forward.normalized()
+	var dx:=opposite.x-pos.x
+	var across:=forward.x*signf(dx)
+	var projected_exit_z:=pos.z+forward.z*dx/forward.x if across>.01 else INF
+	# Move forward only if projected heading stays within the crossing.
+	var aligned:=across>.97 and absf(projected_exit_z+4.0)<=.85
+	if not aligned:
+		base["signal_state"]="align"
+		base["direction"]=crossing_direction(player,opposite,true)
+		return base
+	var cycle:=fposmod(clock,SIGNAL_CYCLE)
 	var remaining:=SIGNAL_CYCLE-cycle if cycle>=PEDESTRIAN_START else 0.0
 	# Cross to the opposite curb at the current configured walking speed.
 	# Allow 3.5 extra seconds for the spoken instruction and reaction.
@@ -193,7 +222,11 @@ static func crossing_guidance(actors: Array, player: Node3D, clock: float, walk_
 					break
 			if not may_cross:
 				break
-	return {"key":"crossing:"+side,"label":"pedestrian crossing","direction":"ahead","distance_m":maxf(.1,absf(pos.x)-4.5),"crossing_guidance":true,"nav_info":true,"road_mode":true,"on_road":false,"signal_state":"cross" if may_cross else "wait","valid_for_s":maxf(0.0,remaining-needed) if may_cross else 0.0,"remaining_s":remaining}
+	base["distance_m"]=maxf(.1,absf(pos.x)-4.5)
+	base["signal_state"]="cross" if may_cross else "wait"
+	base["valid_for_s"]=maxf(0.0,remaining-needed) if may_cross else 0.0
+	base["remaining_s"]=remaining
+	return base
 
 static func position_at_phase(actor: Dictionary, phase: float) -> Vector3:
 	var start: Vector3=actor["start"]
@@ -294,3 +327,4 @@ static func forecast_road_actors(actors: Array, player: CharacterBody3D, include
 		var id:=car.get_rid().get_id()
 		risks.append({"key":str(id),"collider_id":id,"label":"car","direction":side,"distance_m":range_m,"closing_mps":maxf(0,closing),"vehicle_speed_mps":actual_speed,"approaching":true,"road_mode":true,"on_road":true,"predicted_contact_s":contact,"simulation_forecast":is_finite(contact),"simulation_vehicle":true})
 	return risks
+
