@@ -7,6 +7,11 @@ static func vehicle(label_name: String) -> bool:
 static func update(candidates: Array, memory: Dictionary, now: int, walking_speed: float, enabled: bool) -> Array:
 	var result: Array=[]
 	var present: Dictionary={}
+	# Road rendering and on-device inference can occasionally stall physics
+	# sampling. Retain enough history for an actual slope at slower cadences,
+	# but never extrapolate from a stale scan.
+	var max_gap:=1000 if enabled else 350
+	var window:=2000 if enabled else 900
 	for item in candidates:
 		var d: Dictionary=item.duplicate()
 		d["road_mode"]=enabled
@@ -14,15 +19,22 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 		var meters:=float(d["distance_m"])
 		present[key]=true
 		var samples: Array=memory.get(key,[])
-		while not samples.is_empty() and now-int(samples[0]["at"])>900:
+		var first_seen:=now
+		if not samples.is_empty() and now-int(samples[-1]["at"])<=window:
+			first_seen=int(samples[-1].get("first_seen",now))
+		while not samples.is_empty() and now-int(samples[0]["at"])>window:
 			samples.pop_front()
-		if not samples.is_empty() and now-int(samples[-1]["at"])>350:
+		if not samples.is_empty() and now-int(samples[-1]["at"])>max_gap:
 			samples.clear()
-		samples.append({"at":now,"distance":meters})
+		samples.append({"at":now,"distance":meters,"first_seen":first_seen})
+		if enabled:
+			while samples.size()>7:
+				samples.pop_front()
 		memory[key]=samples
 		var closing:=0.0
+		var motion_ready:=false
 		var receding:=false
-		if samples.size()>=4:
+		if samples.size()>=(3 if enabled else 4):
 			var slopes: Array[float]=[]
 			for i in range(samples.size()-1):
 				for j in range(i+1,samples.size()):
@@ -30,16 +42,23 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 					if seconds>=.25:
 						slopes.append((float(samples[i]["distance"])-float(samples[j]["distance"]))/seconds)
 			if not slopes.is_empty():
+				motion_ready=true
 				slopes.sort()
 				closing=slopes[floori(float(slopes.size()-1)*.5)]
 			var latest: Dictionary=samples[-1]
 			var recent: Dictionary=samples[maxi(0,samples.size()-4)]
 			receding=float(latest["distance"])>float(recent["distance"])+.2
+			if enabled:
+				var previous: Dictionary=samples[-2]
+				# A clear recent increase invalidates an older closing estimate.
+				receding=receding or float(latest["distance"])>float(previous["distance"])+.25
 			if receding:
 				closing=0.0
 		var name:=str(d["label"])
 		var is_vehicle:=vehicle(name)
 		var approaching:=closing>=maxf(1.8,walking_speed+.65) and closing<=15.0
+		d["motion_ready"]=motion_ready
+		d["motion_pending"]=enabled and not motion_ready and now-first_seen<1200
 		d["receding"]=receding
 		d["closing_mps"]=maxf(0,closing)
 		d["approaching"]=approaching
@@ -58,5 +77,7 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 			result.append(d)
 	for key in memory.keys():
 		if not present.has(key):
-			memory.erase(key)
+			var samples: Array=memory[key]
+			if not enabled or samples.is_empty() or now-int(samples[-1]["at"])>max_gap:
+				memory.erase(key)
 	return result
