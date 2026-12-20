@@ -113,10 +113,11 @@ print("Prepared Telugu road warning bypasses synthesis and preserves audio owner
 # A late crossing instruction must never be played, even with cached speech.
 from native_speech import ROAD_WARNINGS
 with patch("native_speech.subprocess.run") as play:
-    expired={"language":"te","text":ROAD_WARNINGS["te"]["cross_go"],"cached_audio":"unused.mp3","expires_at":time.time()-1}
+    expired={"language":"te","text":ROAD_WARNINGS["te"]["cross_forward"],"cached_audio":"unused.mp3","expires_at":time.time()-1}
     assert play_request(expired,{})==1 and not play.called
 with patch("native_speech.sys.platform","darwin"), patch("native_speech.subprocess.run") as play, patch("native_speech.time.time",side_effect=[100.,103.]):
-    expired={"language":"en","text":ROAD_WARNINGS["en"]["cross_go"],"expires_at":102.}
+    expired={"language":"en","text":ROAD_WARNINGS["en"]["cross_forward"],"expires_at":102.}
     assert play_request(expired,{})==1
     assert play.call_count==1 and play.call_args[0][0][0]=="/usr/bin/say"
 print("Expired crossing instruction blocked before cached or synthesized playback")
+
