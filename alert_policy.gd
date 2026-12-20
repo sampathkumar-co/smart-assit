@@ -132,7 +132,7 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 	if critical_trajectory(d) and not critical_trajectory(last):
 		return true
 	if bool(d.get("crossing_guidance",false)):
-		return str(d.get("signal_state",""))!=str(last.get("signal_state",""))
+		return str(d.get("signal_state",""))!=str(last.get("signal_state","")) or str(d.get("direction",""))!=str(last.get("direction",""))
 	if bool(d.get("nav_info",false)):
 		return str(d.get("signal_state",""))!=str(last.get("signal_state","")) or now-int(last.get("at",-10000))>=15000
 	var tier:=hazard_tier(d)
@@ -353,14 +353,12 @@ static func navigation_phrase(d: Dictionary, lang: String) -> String:
 
 static func phrase_for(d: Dictionary, lang: String, templates: Dictionary) -> String:
 	if bool(d.get("crossing_guidance",false)):
-		var go:=str(d.get("signal_state",""))=="cross"
-		match lang:
-			"te":
-				return "పాదచారుల సమయం. జీబ్రా క్రాసింగ్ దాటండి." if go else "ఆగండి. రోడ్డు దాటవద్దు."
-			"hi":
-				return "पैदल यात्री का समय। ज़ेब्रा क्रॉसिंग से पार करें।" if go else "रुकिए। सड़क पार न करें।"
-			_:
-				return "Pedestrian phase. Cross at the zebra crossing." if go else "Wait. Do not cross the road."
+		var state:=str(d.get("signal_state","wait"))
+		var side:=str(d.get("direction","ahead"))
+		var key:="cross_"+state+"_"+side if state in ["locate","align"] else ("cross_forward" if state=="cross" else "cross_wait")
+		var phrases: Dictionary = {"en": {"cross_locate_ahead": "Zebra crossing ahead. Stay on the footpath.", "cross_locate_left": "Zebra crossing on your left. Stay on the footpath.", "cross_locate_right": "Zebra crossing on your right. Stay on the footpath.", "cross_locate_behind": "Zebra crossing behind you. Stay on the footpath.", "cross_align_left": "Turn left toward the zebra crossing and wait.", "cross_align_right": "Turn right toward the zebra crossing and wait.", "cross_align_behind": "Turn around toward the zebra crossing and wait.", "cross_forward": "Pedestrian phase. Move forward across the zebra crossing.", "cross_wait": "Wait. Do not cross the road."}, "te": {"cross_locate_ahead": "జీబ్రా క్రాసింగ్ ముందుంది. ఫుట్‌పాత్ మీద ఉండండి.", "cross_locate_left": "జీబ్రా క్రాసింగ్ ఎడమవైపు ఉంది. ఫుట్‌పాత్ మీద ఉండండి.", "cross_locate_right": "జీబ్రా క్రాసింగ్ కుడివైపు ఉంది. ఫుట్‌పాత్ మీద ఉండండి.", "cross_locate_behind": "జీబ్రా క్రాసింగ్ వెనుక ఉంది. ఫుట్‌పాత్ మీద ఉండండి.", "cross_align_left": "జీబ్రా క్రాసింగ్ వైపు ఎడమకు తిరిగి ఆగండి.", "cross_align_right": "జీబ్రా క్రాసింగ్ వైపు కుడికి తిరిగి ఆగండి.", "cross_align_behind": "జీబ్రా క్రాసింగ్ వైపు వెనక్కి తిరిగి ఆగండి.", "cross_forward": "పాదచారుల సమయం. జీబ్రా క్రాసింగ్ మీద ముందుకు నడవండి.", "cross_wait": "ఆగండి. రోడ్డు దాటవద్దు."}, "hi": {"cross_locate_ahead": "ज़ेब्रा क्रॉसिंग आगे है। फुटपाथ पर रहें।", "cross_locate_left": "ज़ेब्रा क्रॉसिंग बाईं ओर है। फुटपाथ पर रहें।", "cross_locate_right": "ज़ेब्रा क्रॉसिंग दाईं ओर है। फुटपाथ पर रहें।", "cross_locate_behind": "ज़ेब्रा क्रॉसिंग पीछे है। फुटपाथ पर रहें।", "cross_align_left": "ज़ेब्रा क्रॉसिंग की ओर बाईं तरफ मुड़ें और रुकें।", "cross_align_right": "ज़ेब्रा क्रॉसिंग की ओर दाईं तरफ मुड़ें और रुकें।", "cross_align_behind": "ज़ेब्रा क्रॉसिंग की ओर पीछे मुड़ें और रुकें।", "cross_forward": "पैदल यात्री का समय। ज़ेब्रा क्रॉसिंग पर आगे बढ़ें।", "cross_wait": "रुकिए। सड़क पार न करें।"}}
+		var language: Dictionary=phrases.get(lang,phrases["en"])
+		return str(language.get(key,language["cross_wait"]))
 	if bool(d.get("nav_feature",false)):
 		return navigation_phrase(d,lang)
 	if bool(d.get("road_mode",false)):
@@ -390,4 +388,5 @@ static func phrase_for(d: Dictionary, lang: String, templates: Dictionary) -> St
 		_:
 			var spoken_name := "Obstacle" if name=="unidentified obstacle" else name.capitalize()
 			return spoken_name+(" ahead" if direction=="ahead" else " on your "+direction)+", "+distance+" meters away."
+
 
