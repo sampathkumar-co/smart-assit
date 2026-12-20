@@ -131,6 +131,47 @@ func _run() -> void:
 		push_error("Committed moving-vehicle phrase interrupted")
 		quit(1)
 		return
+	# Road-only rear sensing and constant-velocity envelope: an actual
+	# moving box comes from behind, still metres away at warning time.
+	var rear_box:=make_box(Vector3(0,.7,14.0))
+	await physics_frame
+	await physics_frame
+	var rear_id:=rear_box.get_rid().get_id()
+	var rear_tracks: Dictionary={rear_id:{"label":"car","score":.9,"seen":3100,"last_live":3100}}
+	var rear_memory: Dictionary={}
+	var rear_pick: Dictionary={}
+	for i in range(3):
+		rear_box.position.z=14.0-float(i)*.8
+		await physics_frame
+		await physics_frame
+		var stamp:=3100+i*100
+		rear_tracks[rear_id]["last_live"]=stamp
+		var readings:=Traffic.update(Depth.current_candidates({},Depth.body_hits(player,true,true),rear_tracks,stamp,{},true),rear_memory,stamp,0.0,true)
+		for d in readings:
+			if d["key"]==str(rear_id) and Policy.critical_trajectory(d):
+				rear_pick=d
+				break
+		if not rear_pick.is_empty():
+			break
+	if rear_pick.is_empty() or rear_pick["direction"]!="behind" or float(rear_pick["distance_m"])<8.0 or Policy.predicted_time(rear_pick)<=.5:
+		push_error("Rear approaching car was not forecast before contact: "+str(rear_pick))
+		quit(1)
+		return
+	for hit in Depth.body_hits(player,true,true,false):
+		if int(hit["collider_id"])==rear_id:
+			push_error("Footpath-only forward sensor included rear car")
+			quit(1)
+			return
+	if is_finite(Traffic.contact_time(Vector2(8,12),Vector2(0,-5),2.5)) or not is_finite(Traffic.contact_time(Vector2(8,1),Vector2(-5,0),2.5)):
+		push_error("Contact envelope failed passing-versus-crossing trajectory test")
+		quit(1)
+		return
+	for lang in ["en","te","hi"]:
+		if Policy.phrase_for(rear_pick,lang,{}).is_empty():
+			push_error("Missing rear emergency phrase "+lang)
+			quit(1)
+			return
+	rear_box.queue_free()
 	# Irregular/slow rendering cadence should still recover radial speed.
 	var slow_memory: Dictionary={}
 	var slow: Array=[]
