@@ -69,8 +69,8 @@ static func moving_traffic(d: Dictionary) -> bool:
 		return false
 	var name:=str(d.get("label",""))
 	if name in VEHICLES:
-		return (bool(d.get("approaching",false)) and distance<=18.0) or (bool(d.get("receding",false)) and distance<=4.5)
-	return name=="unidentified obstacle" and bool(d.get("approaching",false)) and distance<=12.0
+		return (bool(d.get("approaching",false)) and distance<=30.0) or (bool(d.get("receding",false)) and distance<=4.5)
+	return name=="unidentified obstacle" and bool(d.get("approaching",false)) and distance<=30.0
 
 static func traffic_priority(candidates: Array) -> Dictionary:
 	var best: Dictionary={}
@@ -185,8 +185,13 @@ static func should_interrupt(next: Dictionary, old: Dictionary, _old_distance: f
 		return false
 	var next_tier:=hazard_tier(next)
 	var old_tier:=hazard_tier(old)
-	# Only imminent danger may cut off a sentence. Everything else is
-	# reconsidered from live measurements after the current audio completes.
+	# On the road, allow a measured approaching hazard with <=4 seconds
+	# to proximity to replace an ordinary phrase EARLY. Audio termination
+	# and the quiet gap still happen before the new phrase starts.
+	if bool(next.get("road_mode",false)) and bool(next.get("on_road",true)) and approach_time(next)<=4.0 and old_tier>0:
+		if not is_finite(approach_time(old)) or approach_time(next)+.5<approach_time(old):
+			return true
+	# Only imminent danger may cut off other non-traffic sentences.
 	if next_tier!=0:
 		return false
 	if next["key"]==old["key"]:
