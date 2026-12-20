@@ -22,7 +22,7 @@ static func predicted_time(d: Dictionary) -> float:
 	return t if is_finite(t) and t>=0.0 and t<=6.0 else INF
 
 static func critical_trajectory(d: Dictionary) -> bool:
-	return bool(d.get("road_mode",false)) and bool(d.get("on_road",true)) and predicted_time(d)<=4.0
+	return bool(d.get("road_mode",false)) and bool(d.get("on_road",true)) and predicted_time(d)<=(6.0 if bool(d.get("simulation_forecast",false)) else 4.0)
 
 # Time until the observed surface would be one metre away if the current
 # radial closing rate continued. This is NOT a predicted collision.
@@ -127,6 +127,8 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 		return false
 	if last.is_empty():
 		return true
+	if bool(d.get("simulation_forecast",false)) and bool(last.get("simulation_forecast",false)):
+		return false
 	if critical_trajectory(d) and not critical_trajectory(last):
 		return true
 	if bool(d.get("nav_info",false)):
@@ -281,6 +283,14 @@ static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> S
 				return "सावधान! "+str(words[2]) + (" आगे" if side=="ahead" else (" बाईं ओर" if side=="left" else " दाईं ओर"))+", "+amount+" मीटर।"
 			_:
 				return "Caution. "+str(words[0])+(" ahead" if side=="ahead" else " on your "+side)+", "+amount+" meters."
+	if bool(d.get("simulation_forecast",false)):
+		match lang:
+			"te":
+				return {"ahead":"జాగ్రత్త! ముందు కారు.","behind":"జాగ్రత్త! వెనుక కారు.","left":"జాగ్రత్త! ఎడమవైపు కారు.","right":"జాగ్రత్త! కుడివైపు కారు."}.get(side,"జాగ్రత్త! కారు.")
+			"hi":
+				return {"ahead":"सावधान! आगे कार।","behind":"सावधान! पीछे कार।","left":"सावधान! बाईं ओर कार।","right":"सावधान! दाईं ओर कार।"}.get(side,"सावधान! कार।")
+			_:
+				return {"ahead":"Caution! Car ahead.","behind":"Caution! Car behind.","left":"Caution! Car left.","right":"Caution! Car right."}.get(side,"Caution! Car.")
 	if critical_trajectory(d) or side=="behind":
 		return urgent_road_phrase(d,lang)
 	var urgent:=hazard_tier(d)==0
@@ -364,3 +374,4 @@ static func phrase_for(d: Dictionary, lang: String, templates: Dictionary) -> St
 		_:
 			var spoken_name := "Obstacle" if name=="unidentified obstacle" else name.capitalize()
 			return spoken_name+(" ahead" if direction=="ahead" else " on your "+direction)+", "+distance+" meters away."
+
