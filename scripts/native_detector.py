@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light","fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear","zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball","kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork","knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake","chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"]
 CAMPUS_LABELS = json.loads((ROOT/"scripts"/"campus_classes.json").read_text())
+LEGACY_CAMPUS_LABELS = CAMPUS_LABELS[:20]
+NAVIGATION_LABELS = set(CAMPUS_LABELS[20:])
 PHRASES = json.loads((ROOT / "scripts" / "native_phrases.json").read_text(encoding="utf-8"))
 
 def write_json(path, payload):
@@ -40,7 +42,7 @@ def decode(raw, width, height, scale, px, py, labels=LABELS, threshold=.30):
     conf = scores.max(1)
     candidates = []
     class_counts = {}
-    is_campus = labels == CAMPUS_LABELS
+    is_campus = labels in (CAMPUS_LABELS, LEGACY_CAMPUS_LABELS)
     if is_campus:
         # Keep separate candidate pools so a dominant person/wall class cannot
         # fill every slot before small dustbins, poles and other classes.
@@ -130,22 +132,39 @@ def main(folder):
         publish(error=True,status="Native AI setup required: "+str(exc))
         return 1
     campus=None
-    try:
-        import ast
-        deployment=ROOT/"build"/"campus-yolov8n.onnx"
-        report=read_json(ROOT/"build"/"holdout-metrics.json")
-        if deployment.is_file() and report and report.get("accepted") is True:
+    campus_labels=[]
+    navigation_model=False
+    import ast
+    for model_name,report_name,expected in (
+        ("campus-navigation-yolov8n.onnx","navigation-holdout-metrics.json",CAMPUS_LABELS),
+        ("campus-yolov8n.onnx","holdout-metrics.json",LEGACY_CAMPUS_LABELS),
+    ):
+        try:
+            deployment=ROOT/"build"/model_name
+            report=read_json(ROOT/"build"/report_name)
+            if not deployment.is_file() or not report or report.get("accepted") is not True:
+                continue
+            per_class=report.get("per_class",{})
+            if set(per_class)!=set(expected) or report.get("map50",0)<.55 or any(v.get("ap50",0)<.25 or v.get("recall",0)<.20 for v in per_class.values()):
+                raise ValueError("Campus report does not satisfy the frozen gate")
             candidate=ort.InferenceSession(str(deployment),sess_options=options,providers=["CPUExecutionProvider"])
             names=ast.literal_eval(candidate.get_modelmeta().custom_metadata_map["names"])
-            if [names[i] for i in range(len(CAMPUS_LABELS))]!=CAMPUS_LABELS:
+            if [names[i] for i in range(len(expected))]!=expected or len(names)!=len(expected):
                 raise ValueError("Campus model vocabulary mismatch")
+            if 4+len(expected) not in candidate.get_outputs()[0].shape:
+                raise ValueError("Campus output shape mismatch")
             campus=candidate
-    except Exception as exc:
-        print("Campus model not enabled:",exc,flush=True)
+            campus_labels=expected
+            navigation_model=expected==CAMPUS_LABELS
+            break
+        except Exception as exc:
+            print("Campus model not enabled:",exc,flush=True)
+    def model_status():
+        return "COCO + trained 29-class YOLO navigation" if navigation_model else ("COCO + legacy campus · fixture navigation fallback" if campus else "COCO baseline · fixture navigation fallback")
     stop_event=threading.Event()
     speech_thread=threading.Thread(target=supervise,args=(folder,stop_event),daemon=True)
     speech_thread.start()
-    publish(ready=True,status="Native AI ready · "+("COCO + trained campus" if campus else "COCO baseline"),campus_model=campus is not None)
+    publish(ready=True,status="Native AI ready · "+model_status(),campus_model=campus is not None,navigation_model=navigation_model)
     last=-1
     try:
       while not (folder/"stop").exists():
@@ -159,11 +178,13 @@ def main(folder):
                 detections=infer(session,path)
                 if campus is not None:
                     try:
-                        specialized=infer(campus,path,CAMPUS_LABELS,.25)
+                        specialized=infer(campus,path,campus_labels,.25)
                         roi=request.get("roi")
                         if roi and not any(iou(d["box"],roi)>.35 and d["label"] not in ("wall","window","railing") for d in detections+specialized):
-                            refined=infer(campus,path,CAMPUS_LABELS,.30,roi=roi)
+                            refined=infer(campus,path,campus_labels,.30,roi=roi)
                             specialized.extend(d for d in refined if not any(s["label"]==d["label"] and iou(s["box"],d["box"])>.45 for s in specialized))
+                        for d in specialized:
+                            d["navigation_yolo"]=navigation_model and d["label"] in NAVIGATION_LABELS
                         # A different label is not a duplicate. Keep each class
                         # until the live range association resolves overlap.
                         detections=[d for d in detections if not any(iou(d["box"],s["box"])>.50 and d["label"]==s["label"] for s in specialized)]+specialized
@@ -171,8 +192,9 @@ def main(folder):
                     except Exception as exc:
                         print("Campus inference failed; retaining COCO baseline:",exc,flush=True)
                         campus=None
+                        navigation_model=False
                 publish(seq=last,busy=False,frames=state["frames"]+1,detections=detections,
-                        status="Native AI · "+("COCO + trained campus" if campus else "COCO baseline"),latencyMs=round((time.perf_counter()-begin)*1000))
+                        status="Native AI · "+model_status(),navigation_model=navigation_model,campus_model=campus is not None,latencyMs=round((time.perf_counter()-begin)*1000))
             except Exception as exc:
                 publish(seq=last,busy=False,error=True,ready=False,status="Native inference failed: "+str(exc),detections=[])
                 return 1
