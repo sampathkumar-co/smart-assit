@@ -5,6 +5,7 @@ const Depth = preload("res://simulator_depth.gd")
 const AlertPolicy = preload("res://alert_policy.gd")
 const Surround = preload("res://surround_vision.gd")
 const Traffic = preload("res://traffic_motion.gd")
+const GroundHazards = preload("res://ground_hazards.gd")
 var side_views: Dictionary = {}
 var side_preview: Dictionary = {}
 var scan_cursor := 0
@@ -810,6 +811,11 @@ func _native_live_update() -> void:
 		if native_tracks.has(id):
 			native_tracks[id]["last_live"]=now
 	detections=Traffic.update(detections,traffic_memory,now,player.velocity.length(),road_mode)
+	if road_mode:
+		detections.append_array(GroundHazards.scan(player))
+		var using_road:=GroundHazards.on_road(player)
+		for d in detections:
+			d["on_road"]=using_road
 	if not voice.button_pressed:
 		_native_heartbeat_for({})
 		return
