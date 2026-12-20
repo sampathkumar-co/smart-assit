@@ -429,11 +429,62 @@ func scene_window(pos: Vector3, yaw: float) -> void:
 	for x in [-.75,0.0,.75]:
 		box(unit, Vector3(x,0,.09), Vector3(.05,1.45,.04), TRIM)
 
+# Actual recessed collision geometry, not decals on an intact floor.
+func road_ground() -> void:
+	var pits: Array[Dictionary] = [
+		{"kind":"pothole","parts":[Rect2(-3.95,.15,.95,.35),Rect2(-4.15,.50,1.35,.65),Rect2(-3.85,1.15,.95,.35)],"depth":.28},
+		{"kind":"open drain","parts":[Rect2(-6.25,-3.0,.75,2.5)],"depth":.48},
+		{"kind":"open manhole","parts":[Rect2(1.20,-12.8,.50,.22),Rect2(.98,-12.58,.94,.22),Rect2(.87,-12.36,1.16,.46),Rect2(.98,-11.90,.94,.22),Rect2(1.20,-11.68,.50,.22)],"depth":.48}
+	]
+	var xs: Array[float]=[-12.0,-7.85,-4.55,-4.5,4.5,4.55,7.85,12.0]
+	var zs: Array[float]=[-36.0,12.0]
+	for pit in pits:
+		var body:=StaticBody3D.new()
+		body.set_meta("ground_hazard",pit["kind"])
+		add_child(body)
+		for item in pit["parts"]:
+			var part: Rect2=item
+			xs.append(part.position.x)
+			xs.append(part.end.x)
+			zs.append(part.position.y)
+			zs.append(part.end.y)
+			var center:=part.get_center()
+			var depth:=float(pit["depth"])
+			var pos:=Vector3(center.x,-depth-.08,center.y)
+			var size:=Vector3(part.size.x,.16,part.size.y)
+			var shape:=BoxShape3D.new()
+			shape.size=size
+			collider(body,pos,shape)
+			box(body,pos,size,Color("#282529"))
+	xs.sort()
+	zs.sort()
+	for zi in range(zs.size()-1):
+		var z0:=zs[zi]
+		var z1:=zs[zi+1]
+		if z1-z0<.001:
+			continue
+		for xi in range(xs.size()-1):
+			var x0:=xs[xi]
+			var x1:=xs[xi+1]
+			if x1-x0<.001:
+				continue
+			var center:=Vector2((x0+x1)*.5,(z0+z1)*.5)
+			var recessed:=false
+			for pit in pits:
+				for item in pit["parts"]:
+					var part: Rect2=item
+					if part.has_point(center):
+						recessed=true
+			if recessed:
+				continue
+			var road_surface:=absf(center.x)<=4.5
+			var sidewalk:=absf(center.x)>=4.55 and absf(center.x)<=7.85
+			var color:=Color("#41474c") if road_surface else (Color("#d9d5cb") if sidewalk else Color("#757e74"))
+			box(self,Vector3(center.x,-.15,center.y),Vector3(x1-x0,.30,z1-z0),color,true)
+
 func road() -> void:
-	box(self, Vector3(0,-.15,-12), Vector3(24,.30,48), Color("#757e74"), true)
-	box(self, Vector3(0,.012,-12), Vector3(9,.024,48), Color("#41474c"))
+	road_ground()
 	for x in [-6.2,6.2]:
-		box(self, Vector3(x,.035,-12), Vector3(3.3,.07,48), Color("#d9d5cb"))
 		box(self, Vector3(signf(x)*4.55,.08,-12), Vector3(.22,.16,48), Color("#c9c5bb"))
 	for z in range(-34,11,5):
 		box(self, Vector3(0,.031,z), Vector3(.14,.014,2.6), Color("#f2d477"))
