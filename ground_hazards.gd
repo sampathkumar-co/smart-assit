@@ -6,7 +6,7 @@ const LABELS=["pothole","open drain","open manhole"]
 static func on_road(player: Node3D) -> bool:
 	return absf(player.global_position.x)<=4.5
 
-static func scan(player: CollisionObject3D) -> Array:
+static func scan(player: CollisionObject3D, recognized: Dictionary={}, detector_only:=false) -> Array:
 	var world:=player.get_world_3d()
 	if world==null:
 		return []
@@ -36,10 +36,18 @@ static func scan(player: CollisionObject3D) -> Array:
 			var body: Object=hit["collider"]
 			if not is_instance_valid(body):
 				continue
-			var label_name:=str(body.get_meta("ground_hazard",""))
-			if not label_name in LABELS:
-				continue
 			var id: int=hit["rid"].get_id()
+			var label_name: String=""
+			var evidence: Dictionary=recognized.get(id,{})
+			if detector_only:
+				label_name=str(evidence.get("label",""))
+				if not label_name in LABELS:
+					# Unclassified measured drop remains a generic warning.
+					label_name="unidentified ground hazard"
+			else:
+				label_name=str(body.get_meta("ground_hazard",""))
+				if not label_name in LABELS:
+					continue
 			var key: String="ground:"+str(id)
 			if found.has(key) and float(found[key]["distance_m"])<=distance:
 				continue
@@ -50,6 +58,7 @@ static func scan(player: CollisionObject3D) -> Array:
 				continue
 			var side: String="left" if lateral<-.35 and absf(lateral)>ahead*.27 else ("right" if lateral>.35 and absf(lateral)>ahead*.27 else "ahead")
 			found[key]={"key":key,"collider_id":id,"label":label_name,"direction":side,
-				"distance_m":maxf(.1,snappedf(distance,.1)),"depth_m":depth,"score":0.0,
+				"distance_m":maxf(.1,snappedf(distance,.1)),"depth_m":depth,"score":float(evidence.get("score",0.0)) if detector_only and label_name in LABELS else 0.0,
+				"navigation_yolo":detector_only and label_name in LABELS,
 				"distance_source":"simulator_ground_range","ground_hazard":true,"road_mode":true}
 	return found.values()
