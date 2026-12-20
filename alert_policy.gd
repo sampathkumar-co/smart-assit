@@ -25,6 +25,8 @@ static func hazard_tier(d: Dictionary) -> int:
 		return 99
 	var name:=str(d.get("label",""))
 	var ahead:=str(d.get("direction",""))=="ahead"
+	if bool(d.get("ground_hazard",false)):
+		return 0 if ahead and distance<=1.4 else (1 if distance<=3.5 else 99)
 	var approaching:=bool(d.get("approaching",false))
 	var time:=float(d.get("time_to_near_s",999.0))
 	if (ahead and distance<=.8) or (approaching and time<=1.5):
@@ -43,7 +45,7 @@ static func hazard_score(d: Dictionary) -> float:
 # Road warnings are sequenced by measured distance among moving vehicles.
 # Relative radial motion is measured; crosswise motion is not inferred.
 static func moving_traffic(d: Dictionary) -> bool:
-	if not bool(d.get("road_mode",false)):
+	if not bool(d.get("road_mode",false)) or not bool(d.get("on_road",true)) or bool(d.get("ground_hazard",false)):
 		return false
 	var distance:=float(d.get("distance_m",INF))
 	if not is_finite(distance) or distance<=0.0:
@@ -85,6 +87,13 @@ static func due(d: Dictionary, history: Dictionary, attempts: Dictionary, now: i
 	return label_changed or changed_side or closer or motion_changed or now-int(last.get("at",-10000))>=interval
 
 static func choose(candidates: Array, history: Dictionary, attempts: Dictionary, now: int) -> Dictionary:
+	# Footpath: nearest eligible obstacle, not moving-vehicle priority.
+	if not candidates.is_empty() and bool(candidates[0].get("road_mode",false)) and not bool(candidates[0].get("on_road",true)):
+		var eligible: Array=[]
+		for d in candidates:
+			if due(d,history,attempts,now):
+				eligible.append(d)
+		return nearest(eligible).duplicate()
 	var moving: Array=[]
 	var unannounced: Array=[]
 	var immediate: Array=[]
@@ -149,6 +158,17 @@ static func road_phrase(d: Dictionary, lang: String, templates: Dictionary) -> S
 	var name:=str(d.get("label",""))
 	var side:=str(d.get("direction","ahead"))
 	var distance:=float(d.get("distance_m",0))
+	if bool(d.get("ground_hazard",false)):
+		var amount: String="%.1f"%distance
+		var names: Dictionary={"pothole":["Pothole","రోడ్డు గుంత","गड्ढा"],"open drain":["Open drain","తెరిచిన కాలువ","खुली नाली"],"open manhole":["Open manhole","తెరిచిన మ్యాన్‌హోల్","खुला मैनहोल"]}
+		var words: Array=names.get(name,["Ground hazard","నేలపై ప్రమాదం","ज़मीन पर खतरा"])
+		match lang:
+			"te":
+				return "జాగ్రత్త! "+str(words[1]) + (" ముందు" if side=="ahead" else (" ఎడమవైపు" if side=="left" else " కుడివైపు"))+", "+amount+" మీటర్లు."
+			"hi":
+				return "सावधान! "+str(words[2]) + (" आगे" if side=="ahead" else (" बाईं ओर" if side=="left" else " दाईं ओर"))+", "+amount+" मीटर।"
+			_:
+				return "Caution. "+str(words[0])+(" ahead" if side=="ahead" else " on your "+side)+", "+amount+" meters."
 	var urgent:=hazard_tier(d)==0
 	var approaching:=bool(d.get("approaching",false))
 	var digits:=str(roundi(distance)) if distance>=3.0 else "%.1f"%distance
