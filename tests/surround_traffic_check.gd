@@ -94,6 +94,43 @@ func _run() -> void:
 			push_error("Receding car incorrectly described as approaching")
 			quit(1)
 			return
+	# Real geometry at >18 metres must be observed by the road fan.
+	var distant:=make_box(Vector3(0,.7,-27.0))
+	await physics_frame
+	await physics_frame
+	var far_id:=distant.get_rid().get_id()
+	var far_tracks: Dictionary={far_id:{"label":"car","score":.9,"seen":2400,"last_live":2400}}
+	var far_readings:=Depth.current_candidates({},Depth.body_hits(player,true,true),far_tracks,2400,{},true)
+	var far_found:=false
+	for d in far_readings:
+		if d["key"]==str(far_id) and float(d["distance_m"])>18.0:
+			far_found=true
+	if not far_found:
+		push_error("Long-range road sensor missed vehicle beyond 18 metres")
+		quit(1)
+		return
+	distant.queue_free()
+	# Strong motion from a separated pair must warn before the vehicle
+	# reaches the previous 18 m envelope, even if RGB is not yet named.
+	var early_memory: Dictionary={}
+	var early: Array=[]
+	for i in range(2):
+		early=Traffic.update([{"key":"early","label":"unidentified obstacle","direction":"ahead","distance_m":27.0-float(i)*1.8}],early_memory,2600+i*300,0.0,true)
+	var early_pick:=Policy.choose(early,{},{},2900)
+	if early_pick.get("key")!="early" or float(early_pick["distance_m"])<=18.0 or Policy.approach_time(early_pick)<3.0:
+		push_error("Fast approach not warned early: "+str(early_pick))
+		quit(1)
+		return
+	var earlier: Dictionary={"key":"hazard","label":"car","direction":"ahead","distance_m":19.0,"closing_mps":5.0,"approaching":true,"road_mode":true,"on_road":true}
+	var ordinary_speech: Dictionary={"key":"bin","label":"dustbin","direction":"left","distance_m":3.0,"road_mode":true}
+	if not Policy.should_interrupt(earlier,ordinary_speech,3.0,300,{}):
+		push_error("Approaching vehicle could not replace ordinary speech early")
+		quit(1)
+		return
+	if Policy.should_interrupt(earlier,early_pick,25.2,300,{}):
+		push_error("Committed moving-vehicle phrase interrupted")
+		quit(1)
+		return
 	# Irregular/slow rendering cadence should still recover radial speed.
 	var slow_memory: Dictionary={}
 	var slow: Array=[]
@@ -112,11 +149,11 @@ func _run() -> void:
 		var ordinary: Dictionary={"key":"bin","label":"dustbin","direction":"ahead","distance_m":1.8,"road_mode":true}
 		first.append(ordinary)
 		var pick:=Policy.choose(first,{},{},8000+i*450)
-		if i<2 and not pick.is_empty():
+		if i<1 and not pick.is_empty():
 			push_error("Premature first vehicle/ordinary warning before speed estimate")
 			quit(1)
 			return
-		if i==2 and pick.get("key")!="far":
+		if i>=1 and pick.get("key")!="far":
 			push_error("Wrong first vehicle after both speed estimates: "+str(pick))
 			quit(1)
 			return
