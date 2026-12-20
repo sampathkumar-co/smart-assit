@@ -178,3 +178,8 @@ The road signal cycle includes a dedicated 16-second pedestrian phase after the 
 
 ### Directional zebra-crossing guidance
 Within 12 m along either simulated footpath, guidance locates the closest zebra crossing entrance relative to the player's current facing direction (ahead, left, right, or behind). Locate instructions say to stay on the footpath. At the entrance, a turn-and-wait instruction guides the player to face the opposite curb; the projected forward path must remain within the zebra crossing. Only then does the dedicated pedestrian phase, vehicle-envelope forecast, and remaining-time check allow the verbal "Move forward across the zebra crossing" instruction. Red/green alone never authorizes forward movement. Direction changes invalidate stale instructions; the same serialized speech owner and expiration deadline are retained. These cues use simulation geometry and scripted traffic, not real-world navigation validation.
+
+
+## Physical MacBook RGB camera research mode
+
+A separate, non-navigation camera bench runs the existing COCO ONNX model on real camera frames, not Godot data. No metric depth, road permission, speed, or physical collision prediction is claimed. Optional local spoken image descriptions are serialized, with no network TTS. Consent-based offline videos and the detection evaluator support independent annotation and timing reports. See [Physical camera validation](docs/REAL_CAMERA_VALIDATION.md) for setup, controlled bench testing, evidence collection, and current limitations. Do not use this prototype as a mobility aid.
