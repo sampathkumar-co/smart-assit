@@ -3,7 +3,23 @@ const VEHICLES=["car","truck","bus","bicycle","motorcycle","train"]
 static func vehicle(label_name: String) -> bool:
 	return label_name in VEHICLES
 
-# Relative closing rate from repeated simulated range observations; not a collision prediction.
+# Simulated constant-velocity contact envelope, using measured body centers
+# and collider dimensions. A 2D circle is conservative, not an exact collision.
+static func contact_time(relative: Vector2, velocity: Vector2, radius: float) -> float:
+	var c:=relative.length_squared()-radius*radius
+	var a:=velocity.length_squared()
+	var b:=2.0*relative.dot(velocity)
+	if a<.04 or b>=0.0:
+		return INF
+	if c<=0.0:
+		return 0.0
+	var disc:=b*b-4.0*a*c
+	if disc<0.0:
+		return INF
+	var t:=(-b-sqrt(disc))/(2.0*a)
+	return t if t>=0.0 else INF
+
+# Relative closing rate from repeated simulated range observations.
 static func update(candidates: Array, memory: Dictionary, now: int, walking_speed: float, enabled: bool) -> Array:
 	var result: Array=[]
 	var present: Dictionary={}
@@ -26,7 +42,11 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 			samples.pop_front()
 		if not samples.is_empty() and now-int(samples[-1]["at"])>max_gap:
 			samples.clear()
-		samples.append({"at":now,"distance":meters,"first_seen":first_seen})
+		var sample: Dictionary={"at":now,"distance":meters,"first_seen":first_seen}
+		if enabled and d.has("relative_center") and d.has("world_center"):
+			sample["relative_center"]=d["relative_center"]
+			sample["world_center"]=d["world_center"]
+		samples.append(sample)
 		if enabled:
 			while samples.size()>7:
 				samples.pop_front()
@@ -66,19 +86,44 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 				if early_speed>=maxf(3.0,walking_speed+.9) and early_speed<=15.0:
 					motion_ready=true
 					closing=early_speed
+		var forecast:=INF
+		var world_speed:=0.0
+		if enabled and sample.has("relative_center") and samples.size()>=2:
+			for i in range(samples.size()-2,-1,-1):
+				var prior: Dictionary=samples[i]
+				var dt:=float(now-int(prior["at"]))/1000.0
+				if dt<.08:
+					continue
+				if dt>1.0 or not prior.has("relative_center") or not prior.has("world_center"):
+					break
+				var rel: Vector2=sample["relative_center"]
+				var before: Vector2=prior["relative_center"]
+				var center: Vector2=sample["world_center"]
+				var previous_center: Vector2=prior["world_center"]
+				world_speed=(center-previous_center).length()/dt
+				var velocity: Vector2=(rel-before)/dt
+				if world_speed>=.6 and world_speed<=15.0 and velocity.length()<=18.0:
+					forecast=contact_time(rel,velocity,float(d.get("collision_radius",0))+.52)
+					if is_finite(forecast) and forecast<=6.0:
+						closing=maxf(closing,maxf(0.0,-rel.normalized().dot(velocity)))
+						motion_ready=true
+						receding=false
+				break
+		d["predicted_contact_s"]=forecast if is_finite(forecast) and forecast<=6.0 else 999.0
+		d["observed_world_speed_mps"]=world_speed
 		var name:=str(d["label"])
 		var is_vehicle:=vehicle(name)
 		var min_closing:=1.8
 		if enabled and (is_vehicle or name=="person"):
 			min_closing=1.0
-		var approaching:=closing>=maxf(min_closing,walking_speed+.35 if enabled else walking_speed+.65) and closing<=15.0
+		var approaching: bool=(closing>=maxf(min_closing,walking_speed+.35 if enabled else walking_speed+.65) and closing<=15.0) or float(d["predicted_contact_s"])<999.0
 		d["motion_ready"]=motion_ready
 		d["motion_pending"]=enabled and not motion_ready and now-first_seen<1200
 		d["receding"]=receding
 		d["closing_mps"]=maxf(0,closing)
 		d["approaching"]=approaching
 		d["traffic_vehicle"]=is_vehicle
-		d["time_to_near_s"]=maxf(0,(meters-1.0)/closing) if bool(d["approaching"]) else 999.0
+		d["time_to_near_s"]=maxf(0,(meters-1.0)/closing) if bool(d["approaching"]) and closing>.05 else 999.0
 		# Avoid distant stationary clutter; a recognized side vehicle has a larger
 		# observation envelope, and an unclassified fast-closing return is a warning.
 		var normal_limit:=4.6 if d["direction"]=="ahead" else 3.5
