@@ -798,11 +798,12 @@ func _native_live_update() -> void:
 	if not is_instance_valid(camera) or not is_instance_valid(player):
 		return
 	var now := Time.get_ticks_msec()
+	var road_mode := current_scene=="road"
+	var continuity_ms:=1000 if road_mode else 400
 	for id in native_tracks.keys():
-		if now-int(native_tracks[id].get("seen",0))>15000 or now-int(native_tracks[id].get("last_live",0))>400:
+		if now-int(native_tracks[id].get("seen",0))>15000 or now-int(native_tracks[id].get("last_live",0))>continuity_ms:
 			native_tracks.erase(id)
 	var grid := Depth.capture(camera,player,view.size,3)
-	var road_mode := current_scene=="road"
 	var detections := Depth.current_candidates(grid,Depth.body_hits(player,true,road_mode),native_tracks,now,native_directions,road_mode)
 	native_directions.clear()
 	for d in detections:
