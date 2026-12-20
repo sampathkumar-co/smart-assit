@@ -306,7 +306,7 @@ static func current_candidates(grid: Dictionary, body: Array, tracks: Dictionary
 		var closest: Dictionary = entries[floori((entries.size()-1)*.10)]
 		var distance := float(closest["distance_m"])
 		var track: Dictionary = tracks.get(id,{})
-		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=15000 and now-int(track.get("last_live",track.get("seen",-10000)))<=400
+		var named := not track.is_empty() and now-int(track.get("seen",-10000))<=15000 and now-int(track.get("last_live",track.get("seen",-10000)))<=(1000 if road else 400)
 		var side_limit := 3.5 if closest["direction"]!="ahead" else 4.6
 		if road:
 			if distance>18.0:
