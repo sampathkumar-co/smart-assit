@@ -54,9 +54,24 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 				receding=receding or float(latest["distance"])>float(previous["distance"])+.25
 			if receding:
 				closing=0.0
+		# A strong closing movement over a separated pair can give a
+		# provisional early warning before the robust median is available.
+		if enabled and not motion_ready and samples.size()>=2:
+			var oldest: Dictionary=samples[0]
+			var newest: Dictionary=samples[-1]
+			var seconds:=float(int(newest["at"])-int(oldest["at"]))/1000.0
+			var change:=float(oldest["distance"])-float(newest["distance"])
+			if seconds>=.15 and change>=.65:
+				var early_speed:=change/seconds
+				if early_speed>=maxf(3.0,walking_speed+.9) and early_speed<=15.0:
+					motion_ready=true
+					closing=early_speed
 		var name:=str(d["label"])
 		var is_vehicle:=vehicle(name)
-		var approaching:=closing>=maxf(1.8,walking_speed+.65) and closing<=15.0
+		var min_closing:=1.8
+		if enabled and (is_vehicle or name=="person"):
+			min_closing=1.0
+		var approaching:=closing>=maxf(min_closing,walking_speed+.35 if enabled else walking_speed+.65) and closing<=15.0
 		d["motion_ready"]=motion_ready
 		d["motion_pending"]=enabled and not motion_ready and now-first_seen<1200
 		d["receding"]=receding
@@ -69,9 +84,9 @@ static func update(candidates: Array, memory: Dictionary, now: int, walking_spee
 		var normal_limit:=4.6 if d["direction"]=="ahead" else 3.5
 		if not enabled:
 			result.append(d)
-		elif is_vehicle and meters<=18.0:
+		elif is_vehicle and meters<=30.0:
 			result.append(d)
-		elif bool(d["approaching"]) and meters<=12.0:
+		elif bool(d["approaching"]) and meters<=30.0:
 			result.append(d)
 		elif meters<=normal_limit or (name!="unidentified obstacle" and meters<=6.0):
 			result.append(d)
