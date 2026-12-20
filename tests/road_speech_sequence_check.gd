@@ -30,20 +30,21 @@ func _run() -> void:
 	sim.set("current_scene","road")
 	sim.set("result",Label.new())
 	sim.set("native_phrases",JSON.parse_string(FileAccess.get_file_as_string("res://scripts/native_phrases.json")))
-	var near: Dictionary={"key":"near","label":"car","direction":"left","distance_m":3.5,"approaching":true,"time_to_near_s":2.4,"road_mode":true}
-	var far: Dictionary={"key":"far","label":"truck","direction":"right","distance_m":8.0,"approaching":true,"time_to_near_s":.8,"road_mode":true}
+	var near: Dictionary={"key":"near","label":"car","direction":"left","distance_m":3.5,"approaching":true,"closing_mps":2.0,"road_mode":true}
+	var far: Dictionary={"key":"far","label":"truck","direction":"right","distance_m":8.0,"approaching":true,"closing_mps":9.0,"road_mode":true}
 	var bin: Dictionary={"key":"bin","label":"dustbin","direction":"ahead","distance_m":1.5,"road_mode":true}
 	sim.call("_native_announce",[far,near,bin])
 	var first:=request()
-	if first.get("key")!="near":
-		fail("Scheduler did not submit closest moving vehicle: "+str(first))
+	if first.get("key")!="far":
+		fail("Scheduler did not submit vehicle with shortest approach time: "+str(first))
 		return
 	var first_id:=int(first["id"])
 	sim.call("_native_write","speech-state.json",{"id":first_id,"busy":true,"result":"playing"})
-	# Far truck becomes closer; first car even leaves the current scan.
-	far["distance_m"]=2.0
+	# Near car becomes more urgent; first truck even leaves the current scan.
+	near["distance_m"]=2.0
+	near["closing_mps"]=10.0
 	for i in range(8):
-		sim.call("_native_announce",[far,bin])
+		sim.call("_native_announce",[near,bin])
 		await create_timer(.1).timeout
 		if int(request().get("id",-1))!=first_id:
 			fail("A moving vehicle phrase was replaced before playback acknowledgment")
@@ -56,7 +57,7 @@ func _run() -> void:
 	await create_timer(.65).timeout
 	sim.call("_native_announce",[near,far,bin])
 	var second:=request()
-	if second.get("key")!="far":
+	if second.get("key")!="near":
 		fail("Next moving vehicle was not selected from fresh ranges: "+str(second))
 		return
 	sim.call("_native_write","speech-state.json",{"id":second["id"],"busy":false,"result":"done"})
@@ -67,6 +68,6 @@ func _run() -> void:
 	if third.get("key")!="bin":
 		fail("Nearest ordinary follow-up missing: "+str(third))
 		return
-	print("Actual simulator scheduler: nearest moving vehicle -> complete acknowledgment -> quiet interval -> next moving vehicle -> nearest ordinary obstacle")
+	print("Actual simulator scheduler: shortest approach time -> complete acknowledgment -> quiet interval -> next moving vehicle -> nearest ordinary obstacle")
 	_cleanup()
 	quit(0)
