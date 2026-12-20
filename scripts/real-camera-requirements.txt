@@ -1,2 +1,0 @@
-# Install after setup_native_ai.py provisions ONNX Runtime and Pillow.
-opencv-python
