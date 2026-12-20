@@ -43,6 +43,16 @@ func _run() -> void:
 	var green:=get_kind(Nav.scan(player,true),"traffic signal")
 	if not check(green.get("signal_state")=="green","Signal color did not update"):
 		return
+	# In trained mode no fixture label/state is allowed as semantic output.
+	if not check(Nav.scan(player,true,{},true).is_empty(),"Model-only mode leaked fixture metadata"):
+		return
+	var predictions: Dictionary={int(zebra["collider_id"]):{"label":"zebra crossing","score":.8},int(green["collider_id"]):{"label":"traffic signal red","score":.9},int(step["collider_id"]):{"label":"step","score":.85}}
+	var model_only:=Nav.scan(player,true,predictions,true)
+	var model_light:=get_kind(model_only,"traffic signal")
+	if not check(model_light.get("signal_state")=="red" and bool(model_light.get("navigation_yolo",false)),"Model-only signal state did not use supplied detector label"):
+		return
+	if not check(not get_kind(model_only,"zebra crossing").is_empty() and not get_kind(model_only,"step").is_empty(),"Model-only fixture association failed"):
+		return
 	var last: Dictionary=light.duplicate()
 	last["at"]=1000
 	if not check(Policy.due(green,{str(light["key"]):last},{},1800),"Changed light state not eligible"):
