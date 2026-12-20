@@ -22,7 +22,10 @@ for row in manifest:
         cls=record["class"]
         if not 0<=cls<len(classes): continue
         color=np.array(record["rgb"],dtype=np.int16)
-        ys,xs=np.nonzero(np.max(np.abs(mask-color),axis=2)<=5)
+        visible=np.max(np.abs(mask-color),axis=2)<=5
+        for extra in record.get("extra_rgb",[]):
+            visible |= np.max(np.abs(mask-np.array(extra,dtype=np.int16)),axis=2)<=5
+        ys,xs=np.nonzero(visible)
         if len(xs)<55: continue
         x1,x2,y1,y2=xs.min(),xs.max()+1,ys.min(),ys.max()+1
         if x2-x1<6 or y2-y1<6: continue
@@ -35,7 +38,8 @@ for row in manifest:
 report={s:dict(c) for s,c in counts.items()}
 (args.out/"coverage.json").write_text(json.dumps(report,indent=2))
 print(json.dumps(report,indent=2))
-missing={s:[c for c in classes if counts[s][c]<3] for s in counts}
+new_classes=set(classes[20:])
+missing={s:[c for c in classes if counts[s][c]<((12 if s=="train" else 6) if c in new_classes else 3)] for s in counts}
 if any(missing.values()): raise SystemExit("Insufficient visible class labels: "+str(missing))
 data={"path":str(args.out.resolve()),"train":"images/train","val":"images/val","test":"images/test","names":dict(enumerate(classes))}
 (args.out/"data.yaml").write_text(yaml.safe_dump(data,sort_keys=False))
