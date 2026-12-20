@@ -115,10 +115,57 @@ def write_emergency_tone(path):
         wav.setparams((1,2,sr,0,"NONE","not compressed"))
         wav.writeframes(b"".join(frames))
 
+ROAD_WARNINGS={
+    "en":{"ahead":"Caution! Car ahead.","behind":"Caution! Car behind.","left":"Caution! Car left.","right":"Caution! Car right."},
+    "te":{"ahead":"జాగ్రత్త! ముందు కారు.","behind":"జాగ్రత్త! వెనుక కారు.","left":"జాగ్రత్త! ఎడమవైపు కారు.","right":"జాగ్రత్త! కుడివైపు కారు."},
+    "hi":{"ahead":"सावधान! आगे कार।","behind":"सावधान! पीछे कार।","left":"सावधान! बाईं ओर कार।","right":"सावधान! दाईं ओर कार।"},
+}
+
+def warm_road_cache(folder, voices, code, stop_event):
+    # Silent generation, outside the audio owner and detector loop.
+    if code not in ROAD_WARNINGS:
+        return
+    for direction,text in ROAD_WARNINGS[code].items():
+        if stop_event.is_set() or (folder/"stop").exists():
+            return
+        native=sys.platform=="darwin" and (code in voices or code=="en")
+        suffix=".aiff" if native else ".mp3"
+        output=folder/f"road-{code}-{direction}{suffix}"
+        temporary=folder/f"road-{code}-{direction}.tmp{suffix}"
+        try:
+            if native:
+                subprocess.run(render_command({"language":code,"text":text},voices,temporary),check=True,timeout=9)
+            else:
+                from gtts import gTTS
+                gTTS(text,lang=code,timeout=4).save(str(temporary))
+            if temporary.stat().st_size>0 and not stop_event.is_set():
+                os.replace(temporary,output)
+        except Exception:
+            pass
+        finally:
+            temporary.unlink(missing_ok=True)
+
+def cached_road_request(folder, req):
+    code=req.get("language")
+    direction=req.get("cache_direction")
+    if ROAD_WARNINGS.get(code,{}).get(direction)!=req.get("text") or not direction:
+        return req
+    for suffix in (".aiff",".mp3"):
+        path=folder/f"road-{code}-{direction}{suffix}"
+        if path.is_file() and path.stat().st_size>0:
+            return {**req,"cached_audio":str(path)}
+    return req
+
 def play_request(req, voices):
     code=req["language"]
     with tempfile.TemporaryDirectory(prefix="smart-assit-voice-") as folder:
         inherited=tuple(int(v) for v in os.environ.get("SMART_ASSIT_AUDIO_FD","").split(",") if v.isdigit())
+        if req.get("cached_audio"):
+            playback=["/usr/bin/afplay"]
+            if code=="te" and req["cached_audio"].endswith(".mp3"):
+                playback+=["-r","1.15"]
+            subprocess.run(playback+[req["cached_audio"]],check=True,timeout=5,pass_fds=inherited)
+            return 0
         if req.get("urgent"):
             # The same locked process plays the cue before synthesis; it
             # cannot overlap another utterance, even with online TTS latency.
@@ -141,8 +188,11 @@ def play_request(req, voices):
         subprocess.run(playback+[str(audio)],check=True,timeout=12,pass_fds=inherited)
     return 0
 
-def supervise(folder, stop_event):
+def supervise(folder, stop_event, language=None):
+    import threading
     voices=installed_voices()
+    if language in ROAD_WARNINGS:
+        threading.Thread(target=warm_road_cache,args=(folder,voices,language,stop_event),daemon=True).start()
     state=folder/"speech-state.json"
     child=None
     active_id=-1
@@ -205,7 +255,7 @@ def supervise(folder, stop_event):
                     # Inherit the lock into direct playback so a crashed supervisor
                     # cannot immediately permit another session to start audio.
                     try:
-                        child=subprocess.Popen(command_for(pending,voices),start_new_session=True,
+                        child=subprocess.Popen(command_for(cached_road_request(folder,pending),voices),start_new_session=True,
                                                pass_fds=(fd,),env={**os.environ,"SMART_ASSIT_AUDIO_FD":str(fd)},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                         child_started=time.monotonic()
                         publish(state,{"id":active_id,"busy":True,"result":"playing"})
@@ -225,3 +275,4 @@ def supervise(folder, stop_event):
 
 if __name__=="__main__" and len(sys.argv)==4 and sys.argv[1]=="--play":
     raise SystemExit(play_request(json.loads(sys.argv[2]),json.loads(sys.argv[3])))
+
